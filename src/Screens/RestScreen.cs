@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using HarmonyLib;
 using Kingmaker;
 using Kingmaker.Blueprints.Root.Strings; // UIStrings (game-localized rest labels)
 using Kingmaker.Controllers.Rest;        // RestController, CheckStatus, RestIterationStatus
@@ -25,7 +26,7 @@ namespace WrathAccess.Screens
     /// AddUnitToRole) and raises the game's stage-open event, so the REAL role panel appears on screen in
     /// step — and because the open role is the screen's single view-state field, expansion is exclusive:
     /// opening one role closes the previous (raising its stage-close), exactly like the sighted card
-    /// click. Camp-wide settings (number-of-rests dropdown over the game's iteration radios; autotune +
+    /// click. Camp-wide settings (hourly duration slider; autotune +
     /// healing toggles written to CampingState exactly like the PC view's toggle handlers) and the action
     /// buttons are leaf nodes in the same stop. Start rest is ONE VM call — RestVM.StartRest fires
     /// StartRestCommand and the game's bound view runs its own per-phase flow (fade + StartCamp /
@@ -43,9 +44,14 @@ namespace WrathAccess.Screens
         // The open role panel (null = all collapsed) — VIEW state mirroring which game panel is up,
         // driven through the stage events below; exclusivity is by construction.
         private CampingRoleType? _openRole;
+        private (RestVM Vm, int Hours) _durationAdjustment;
 
         public override void OnPush() { _openRole = null; }
-        public override void OnPop() { _openRole = null; }
+        public override void OnPop()
+        {
+            _openRole = null;
+            _durationAdjustment = default;
+        }
 
         private static RestVM Vm()
         {
@@ -88,9 +94,7 @@ namespace WrathAccess.Screens
         {
             b.BeginStop(k + "tree");
 
-            b.AddItem(ControlId.Structural(k + "time"), GraphNodes.Text(
-                () => Loc.T("rest.time", new { time = TimeText(vm.RestTime.Value) }),
-                () => vm.RestingTimeTooltip));
+            b.AddItem(ControlId.Structural(k + "time"), DurationSlider(vm));
 
             // The shift VMs are fetched INSIDE the expanded branch only: the game's panel views dispose
             // their VM whenever a panel hides, and the RestVM lazy properties recreate it on access —
@@ -109,20 +113,6 @@ namespace WrathAccess.Screens
             EmitRole(b, k, Loc.T("rest.role.scribe"), CampingRoleType.ScrollScribe,
                 () => new[] { vm.ScribesCraftVM.PrimaryShiftVM, vm.ScribesCraftVM.SecondaryShiftVM }, () => vm.ScribeRolesVM,
                 () => EmitScribeActions(b, vm, k));
-
-            // Number of rests: a dropdown over the game's iteration radios — selecting one drives the
-            // game's selector, whose bound view writes RestIterationsCount. The value part is live, so
-            // the autotune toggle changing the count under focus announces itself.
-            b.AddItem(ControlId.Structural(k + "iterations"), GraphNodes.Dropdown(
-                () => Loc.T("rest.iterations"),
-                () => Game.Instance.Player.Camping.RestIterationsCount.ToString(),
-                () => ChoiceSubmenuScreen.Open(Loc.T("rest.iterations"), new List<string> { "1", "2", "3" },
-                    Game.Instance.Player.Camping.RestIterationsCount - 1,
-                    idx =>
-                    {
-                        foreach (var btn in IterationButtons(vm))
-                            if (btn.IterationNumber == idx + 1) btn.SetSelectedFromView(true);
-                    })));
 
             // The autotune/healing toggles are written by the game's VIEW straight into CampingState
             // (SetAutotuneIterationsState / SetHealingState) — mirror those one-line writes. The
@@ -304,7 +294,92 @@ namespace WrathAccess.Screens
 
         private static IEnumerable<RestIterationRadioButtonVM> IterationButtons(RestVM vm)
             => IterButtonsField?.GetValue(vm) as List<RestIterationRadioButtonVM>
-               ?? (IEnumerable<RestIterationRadioButtonVM>)new RestIterationRadioButtonVM[0];
+               ?? Enumerable.Empty<RestIterationRadioButtonVM>();
+
+        private NodeVtable DurationSlider(RestVM vm)
+        {
+            Func<string> label = () => Loc.T("rest.duration");
+            Func<string> value = () => TimeText(vm.RestTime.Value + TimeSpan.FromHours(ExtraRestHours(vm)));
+            return new NodeVtable
+            {
+                ControlType = ControlTypes.Slider,
+                Announcements = new[]
+                {
+                    GraphNodes.LabelPart(label),
+                    new NodeAnnouncement(value, live: true, kind: AnnouncementKinds.Value),
+                    GraphNodes.DisabledPart(() => IterationButtons(vm).Any(button => button.IsAvailable.Value)),
+                },
+                SearchText = label,
+                StateText = value,
+                OnAdjust = (sign, _) => AdjustDuration(vm, sign),
+                OnTooltip = () =>
+                {
+                    var tooltip = vm.RestingTimeTooltip;
+                    if (tooltip != null) TooltipScreen.Open(tooltip);
+                },
+            };
+        }
+
+        private int ExtraRestHours(RestVM vm)
+            => _durationAdjustment.Vm == vm && !Game.Instance.Player.Camping.AutotuneRestIterations
+                ? _durationAdjustment.Hours : 0;
+
+        private void AdjustDuration(RestVM vm, int sign)
+        {
+            var camping = Game.Instance.Player.Camping;
+            if (camping.AutotuneRestIterations) return;
+
+            // Full intervals retain Owlcat's healing, crafting and corruption checks. Between intervals,
+            // the remainder is extra time in the first interval and grants no additional rest checks.
+            var buttons = IterationButtons(vm);
+            int hoursPerInterval = (int)CampingState.CampDelay.TotalHours;
+            int maxHours = (buttons.Count() - 1) * hoursPerInterval;
+            int current = (camping.RestIterationsCount - 1) * hoursPerInterval + ExtraRestHours(vm);
+            int next = current + sign;
+            if (next < 0 || next > maxHours) return;
+
+            int iteration = next / hoursPerInterval + 1;
+            if (iteration != camping.RestIterationsCount)
+            {
+                var button = buttons.FirstOrDefault(b => b.IterationNumber == iteration && b.IsAvailable.Value);
+                if (button == null) return;
+                button.SetSelectedFromView(true);
+                if (camping.RestIterationsCount != iteration) return;
+            }
+            _durationAdjustment = (vm, next % hoursPerInterval);
+            UiSound.Play(Kingmaker.UI.UISoundType.SettingsSliderMove);
+        }
+
+        // A native iteration change (including recommended rest) replaces our manual selection.
+        [HarmonyPatch(typeof(RestVM), nameof(RestVM.HandleIterationsCountChanged))]
+        private static class RestIterationsChangedPatch
+        {
+            private static void Postfix(RestVM __instance)
+            {
+                var screen = ScreenManager.Stack.OfType<RestScreen>().FirstOrDefault();
+                if (screen != null && screen._durationAdjustment.Vm == __instance)
+                    screen._durationAdjustment = default;
+            }
+        }
+
+        [HarmonyPatch(typeof(RestController), nameof(RestController.StartCamp))]
+        private static class StartCampDurationPatch
+        {
+            private static readonly MethodInfo SetRemainingTime =
+                AccessTools.PropertySetter(typeof(RestController), nameof(RestController.IterationRemainingTime));
+
+            private static void Postfix(bool __result)
+            {
+                if (!__result || !Main.Enabled) return;
+                var screen = ScreenManager.Stack.OfType<RestScreen>().FirstOrDefault();
+                var vm = Vm();
+                if (screen == null || vm == null) return;
+                int hours = screen.ExtraRestHours(vm);
+                screen._durationAdjustment = default;
+                if (hours > 0)
+                    SetRemainingTime.Invoke(null, new object[] { RestController.IterationRemainingTime + TimeSpan.FromHours(hours) });
+            }
+        }
 
         // ---- in process (the night plays out) ----
 
