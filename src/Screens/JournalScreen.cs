@@ -1,7 +1,12 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using Kingmaker;
+using Kingmaker.Blueprints.Root.Strings;
+using Kingmaker.UI.MVVM._PCView.ServiceWindows.Journal;
 using Kingmaker.UI.MVVM._VM.ServiceWindows; // ServiceWindowsType, ServiceWindowsVM
 using Kingmaker.UI.MVVM._VM.ServiceWindows.Journal; // JournalVM, JournalQuestVM
+using UnityEngine;
+using UnityEngine.UI;
 using WrathAccess.UI;
 using WrathAccess.UI.Graph;
 
@@ -17,6 +22,9 @@ namespace WrathAccess.Screens
     /// </summary>
     public sealed class JournalScreen : Screen
     {
+        private static readonly System.Reflection.FieldInfo ShowCompletedToggleField =
+            AccessTools.Field(typeof(JournalNavigationPCView), "m_ShowCompleteQuestToggle");
+
         public JournalScreen() { Wrap = true; } // Tab cycles the window's stops end-around
 
         public override string Key => "service.Journal";
@@ -37,8 +45,6 @@ namespace WrathAccess.Screens
         private static JournalVM Jv()
             => ServiceWindows.Current?.JournalVM?.Value;
 
-
-
         public override void Build(GraphBuilder b)
         {
             var jv = Jv();
@@ -54,19 +60,25 @@ namespace WrathAccess.Screens
         private static void BuildQuestList(GraphBuilder b, JournalVM jv, string k)
         {
             b.BeginStop("quests").PushContext(Loc.T("journal.quests"), "list", positions: false);
+            b.AddItem(ControlId.Structural(k + "show_completed"), GraphNodes.Toggle(
+                () => UIStrings.Instance.QuesJournalTexts.ShowCompletedQuests,
+                ShowCompletedQuests, ToggleCompletedQuests));
+
+            bool showCompleted = ShowCompletedQuests();
             var groups = jv.Navigation?.NavigationGroups;
             bool any = false;
             int gi = 0;
             if (groups != null)
                 foreach (var g in groups)
                 {
-                    if (g?.Quests == null || g.Quests.Count == 0) { gi++; continue; }
+                    if (g?.Quests == null || g.Quests.Count == 0 || (!showCompleted && !g.HasActiveQuests))
+                    { gi++; continue; }
                     b.SetRegion(k + "group:" + gi);
                     b.PushContext(g.Title);
                     int qi = 0;
                     foreach (var q in g.Quests)
                     {
-                        if (q == null) { qi++; continue; }
+                        if (q == null || (!showCompleted && !q.IsActive)) { qi++; continue; }
                         b.AddItem(ControlId.Referenced(q, k + "q:" + gi + ":" + qi), QuestNode(q));
                         any = true;
                         qi++;
@@ -77,6 +89,26 @@ namespace WrathAccess.Screens
             if (!any)
                 b.AddItem(ControlId.Structural(k + "noquests"), GraphNodes.Text(() => Loc.T("journal.no_quests")));
             b.PopContext();
+        }
+
+        private static bool ShowCompletedQuests() => Game.Instance.Player.UISettings.JournalShowCompletedQuest;
+
+        private static void ToggleCompletedQuests()
+        {
+            var settings = Game.Instance.Player.UISettings;
+            bool showCompleted = !settings.JournalShowCompletedQuest;
+            var view = Object.FindObjectOfType<JournalNavigationPCView>();
+            var toggle = view != null ? ShowCompletedToggleField?.GetValue(view) as Toggle : null;
+            if (toggle != null && settings.CurrentQuest != null)
+            {
+                toggle.isOn = showCompleted;
+                return;
+            }
+
+            // Owlcat's toggle callback dereferences CurrentQuest even in an empty journal.
+            settings.JournalShowCompletedQuest = showCompleted;
+            if (toggle != null) toggle.SetIsOnWithoutNotify(showCompleted);
+            if (view != null) view.DrawEntities();
         }
 
         // One quest: a radio reading "selected" for the shown quest plus its state (active / completed /
@@ -111,7 +143,7 @@ namespace WrathAccess.Screens
         {
             var q = jv.Quest?.Value;
             b.BeginStop("detail");
-            if (q == null)
+            if (q == null || (!ShowCompletedQuests() && !q.IsActive))
             {
                 b.AddItem(ControlId.Structural(k + "noselect"), GraphNodes.Text(() => Loc.T("journal.select_quest")));
                 return;

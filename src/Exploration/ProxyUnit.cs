@@ -4,6 +4,7 @@ using Kingmaker.Controllers.Clicks.Handlers; // ClickUnitHandler
 using Kingmaker.EntitySystem.Entities; // UnitEntityData
 using Kingmaker.UnitLogic.Commands; // UnitAttack (approach radius)
 using Kingmaker.UnitLogic.Commands.Base; // UnitCommand (IsUnitCloseEnough)
+using WrathAccess.Patches;
 
 namespace WrathAccess.Exploration
 {
@@ -340,8 +341,16 @@ namespace WrathAccess.Exploration
                     }
                 }
             }
+            var actingUnit = CombatMode.InTurnBased ? CombatMode.CurrentUnit : null;
+            var previousAttack = actingUnit?.Commands.Attack;
             bool started = new ClickUnitHandler().OnClick(view.gameObject, view.transform.position, 0);
-            if (started) CombatMode.NoteIssuedCommand(CombatMode.CurrentUnit);
+            if (started)
+            {
+                var attack = actingUnit?.Commands.Attack;
+                if (attack != null && (attack != previousAttack || attack.TargetUnit == _unit))
+                    MountedAttackPatch.NoteKeyboardAttack(attack);
+                CombatMode.NoteIssuedCommand(actingUnit);
+            }
             return started ? InteractOutcome.Started : InteractOutcome.NotSupported;
         }
     }
