@@ -455,6 +455,7 @@
   "bind.ui.tooltip": "Read tooltip",
   "bind.ui.home": "Jump to first item",
   "bind.ui.end": "Jump to last item",
+  "bind.ui.searchActionBar": "Search action bar",
   "bind.ui.regionPrev": "Previous sheet region",
   "bind.ui.regionNext": "Next sheet region",
   "bind.explore.cursorUp": "Primary cursor up",

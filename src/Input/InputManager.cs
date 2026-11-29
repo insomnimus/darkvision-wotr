@@ -47,16 +47,21 @@ namespace WrathAccess.Input
         private static bool JustPressedLive(InputAction a)
         {
             for (int i = 0; i < a.Bindings.Count; i++)
-                if (_live.Contains(a.Bindings[i]) && a.Bindings[i].JustPressed()) return true;
+                if (IsLive(a.Bindings[i]) && a.Bindings[i].JustPressed()) return true;
             return false;
         }
 
         private static bool HeldLive(InputAction a)
         {
             for (int i = 0; i < a.Bindings.Count; i++)
-                if (_live.Contains(a.Bindings[i]) && a.Bindings[i].Held()) return true;
+                if (IsLive(a.Bindings[i]) && a.Bindings[i].Held()) return true;
             return false;
         }
+
+        // Check text capture at use time: a UI action can start or stop search during dispatch,
+        // and held-key consumers (such as cursor movement) poll again after dispatch.
+        private static bool IsLive(InputBinding binding) =>
+            _live.Contains(binding) && WrathAccess.UI.Navigation.Active?.ReservesBinding(binding) != true;
 
         // Live categories = the union of every active screen's declaration, walked focus-first (so a deeper
         // screen's categories rank higher), stopping at the first Exclusive screen (it blocks the rest of

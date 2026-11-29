@@ -245,14 +245,21 @@ namespace WrathAccess.UI
 
         public override bool OnInputJustPressed(InputAction action)
         {
+            if (action.Key == "ui.searchActionBar") return StartActionBarSearch();
+
             if (Screen?.AllowsNumericTypeahead == true
                 && FiredFromSearchKey(action, includeDigits: true, includeNavigation: false))
                 return true; // TickTypeahead owns these keys even before the first search character
 
-            if (_search.IsSearchActive)
+            if (_actionBarSearch || _search.IsSearchActive)
             {
                 if (_searchFocusId != null && !_searchFocusId.Equals(_graph?.CurrentNode?.Id))
                     ClearSearch(announce: false); // focus moved under us → results are stale
+                else if (_actionBarSearch && action.Key == "ui.back")
+                {
+                    ClearSearch(announce: true);
+                    return true;
+                }
                 else if (action.Key == "ui.home" && _search.ResultCount > 0) { _search.JumpToFirstResult(); return true; }
                 else if (action.Key == "ui.end" && _search.ResultCount > 0) { _search.JumpToLastResult(); return true; }
                 else if (FiredFromSearchKey(action)) return true; // reserved key — TickTypeahead owns it
@@ -532,19 +539,48 @@ namespace WrathAccess.UI
 
         private readonly TypeAheadSearch _search = new TypeAheadSearch();
         private readonly List<GraphNode> _searchNodes = new List<GraphNode>(); // the focused stop's nodes
+        private bool _actionBarSearch;
+        private int _actionBarSearchStartFrame;
         private ControlId _searchFocusId; // where the last result landed (staleness check)
         private WrathAccess.Screens.Screen _lastTypeaheadScreen;
         private int _searchHeldDir;
         private float _searchRepeatIn;
 
+        private bool StartActionBarSearch()
+        {
+            var node = _graph?.CurrentNode;
+            if (!FocusMode.Active || !(Screen is Screens.InGameScreen)
+                || !Equals(node?.StopKey, Screens.InGameScreen.ActionBarStop))
+                return false;
+
+            ClearSearch(announce: false);
+            _actionBarSearch = true;
+            _actionBarSearchStartFrame = UnityEngine.Time.frameCount;
+            _searchFocusId = node.Id;
+            _lastTypeaheadScreen = Screen;
+            Speak(Loc.T("search.action_bar_prompt"), interrupt: true);
+            return true;
+        }
+
         public override void TickTypeahead()
         {
-            if (Screen == null || Screen.CapturesRawInput || !Screen.AllowsTypeahead
+            if (Screen == null || Screen.CapturesRawInput || !(Screen.AllowsTypeahead || _actionBarSearch)
                 || !FocusMode.Active || _graph?.CurrentNode == null) // node-based: Current (the element) is null on graph-native screens
             {
-                if (_search.IsSearchActive || _search.HasBuffer) ClearSearch(announce: false);
+                if (_actionBarSearch || _search.IsSearchActive || _search.HasBuffer) ClearSearch(announce: false);
                 _lastTypeaheadScreen = Screen;
                 return;
+            }
+
+            if (_actionBarSearch)
+            {
+                if (!_searchFocusId.Equals(_graph.CurrentNode.Id))
+                {
+                    ClearSearch(announce: false);
+                    return;
+                }
+                // A rebound bare key can also appear in inputString on the opening frame.
+                if (_actionBarSearchStartFrame == UnityEngine.Time.frameCount) return;
             }
 
             if (!ReferenceEquals(Screen, _lastTypeaheadScreen))
@@ -602,11 +638,19 @@ namespace WrathAccess.UI
             return true;
         }
 
-        private static bool FiredFromSearchKey(InputAction action, bool includeDigits = false, bool includeNavigation = true)
+        internal override bool ReservesBinding(InputBinding binding)
+        {
+            return _actionBarSearch && FocusMode.Active && _searchFocusId.Equals(_graph?.CurrentNode?.Id)
+                && binding is KeyboardBinding kb && !kb.Ctrl && !kb.Alt
+                && ((kb.Key >= UnityEngine.KeyCode.A && kb.Key <= UnityEngine.KeyCode.Z)
+                    || kb.Key == UnityEngine.KeyCode.Space);
+        }
+
+        private bool FiredFromSearchKey(InputAction action, bool includeDigits = false, bool includeNavigation = true)
         {
             foreach (var b in action.Bindings)
             {
-                if (!(b is KeyboardBinding kb) || kb.Ctrl || kb.Alt || !kb.Held()) continue;
+                if (!(b is KeyboardBinding kb) || kb.Ctrl || kb.Alt || ReservesBinding(kb) || !kb.Held()) continue;
                 if (kb.Key >= UnityEngine.KeyCode.A && kb.Key <= UnityEngine.KeyCode.Z) return true;
                 if (includeDigits && !kb.Shift
                     && ((kb.Key >= UnityEngine.KeyCode.Alpha0 && kb.Key <= UnityEngine.KeyCode.Alpha9)
@@ -680,7 +724,8 @@ namespace WrathAccess.UI
 
         private void ClearSearch(bool announce)
         {
-            bool had = _search.IsSearchActive || _search.HasBuffer;
+            bool had = _actionBarSearch || _search.IsSearchActive || _search.HasBuffer;
+            _actionBarSearch = false;
             _search.Clear();
             _searchNodes.Clear();
             _searchFocusId = null;

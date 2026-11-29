@@ -514,6 +514,7 @@
   "bind.option_clear": "Clear bindings",
   "search.no_match": "{text}, no match",
   "search.cleared": "Search cleared",
+  "search.action_bar_prompt": "Action bar search. Type an action name.",
   "screen.main_menu": "Main Menu",
   "mainmenu.version": "Version {version}",
   "screen.game": "Game",

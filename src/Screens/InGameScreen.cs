@@ -28,6 +28,8 @@ namespace WrathAccess.Screens
     /// </summary>
     public sealed class InGameScreen : Screen
     {
+        internal const string ActionBarStop = "bar";
+
         public override string Key => "ctx.ingame";
         public override string ScreenName => Loc.T("screen.game");
         public override int Layer => 0;
@@ -154,7 +156,7 @@ namespace WrathAccess.Screens
         // focus follows a slot across renders and survives the game repopulating around it.
         private void BuildActionBar(GraphBuilder b)
         {
-            b.BeginStop("bar").PushContext(Loc.T("hud.action_bar"));
+            b.BeginStop(ActionBarStop).PushContext(Loc.T("hud.action_bar"));
             var vm = ActionBar();
 
             b.SetRegion("bar:main");

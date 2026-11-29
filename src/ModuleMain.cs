@@ -522,6 +522,8 @@ namespace WrathAccess
                 .AddBinding(KeyCode.Return).AddBinding(KeyCode.KeypadEnter);
             InputManager.Register("ui.secondary", "Secondary action", InputCategory.UI).AddBinding(KeyCode.Backspace);
             InputManager.Register("ui.back", "Back / close", InputCategory.UI).AddBinding(KeyCode.Escape);
+            InputManager.Register("ui.searchActionBar", "Search action bar", InputCategory.UI)
+                .AddBinding(KeyCode.F, ctrl: true);
             // Space + F1 (one action, two bindings): while a type-ahead search is live, Space extends
             // the search buffer (the SPACE key is reserved, not the action), so F1 still reads tooltips.
             InputManager.Register("ui.tooltip", "Read tooltip", InputCategory.UI)

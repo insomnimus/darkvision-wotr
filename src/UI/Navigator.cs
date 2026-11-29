@@ -42,6 +42,9 @@ namespace WrathAccess.UI
         /// <summary>Per-frame hook for typed-character input (type-ahead search).</summary>
         public virtual void TickTypeahead() { }
 
+        /// <summary>Whether the navigator reads this chord directly instead of through bound actions.</summary>
+        internal virtual bool ReservesBinding(InputBinding binding) => false;
+
         /// <summary>Announce the current focus in full (the container hierarchy down to the element) —
         /// e.g. when focus mode engages.</summary>
         public abstract void AnnounceCurrent();
