@@ -1,8 +1,12 @@
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Kingmaker.Controllers.Units;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.TurnBasedMode;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.Parts;
@@ -44,6 +48,52 @@ namespace WrathAccess.Patches
                 return true;
 
             return !ShouldSkipMountAttack(attack, mountPart.Owner);
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            // Intercept only the game's newly constructed mount attacks, before it links and
+            // runs them. Leave the rest of the delegation and its action checks to Owlcat.
+            var code = instructions.ToList();
+            var addRider = AccessTools.Method(typeof(UnitCommand), nameof(UnitCommand.AddRiderCommand));
+            var select = AccessTools.Method(typeof(MountedAttackPatch), nameof(SelectMountCommand));
+            var sites = Enumerable.Range(0, code.Count - 2).Where(i =>
+                code[i].opcode == OpCodes.Newobj && code[i].operand is ConstructorInfo ctor
+                && ctor.DeclaringType == typeof(UnitAttack) && code[i + 2].Calls(addRider)).ToArray();
+            if (sites.Length == 0)
+                Main.Log?.Error("Mounted attack patch could not find the mount attack constructor.");
+
+            foreach (int site in sites.Reverse())
+                code.Insert(site + 3, new CodeInstruction(OpCodes.Call, select));
+            return code;
+        }
+
+        private static UnitCommand SelectMountCommand(UnitCommand mountCommand)
+        {
+            if (!Main.Enabled || !CombatMode.InTurnBased
+                || mountCommand.RiderCommand is not UnitAttack attack || attack.IsCharge
+                || !KeyboardAttacks.TryGetValue(attack, out _) || !attack.ShouldUnitApproach)
+                return mountCommand;
+
+            var target = attack.TargetUnit;
+            var mount = attack.Executor.RiderPart?.SaddledUnit;
+            if (target?.View == null || mount?.View == null) return mountCommand;
+
+            var points = PathVisualizer.Instance?.CurrentPathForUnit(mount.View)?.vectorPath;
+            if (points == null || points.Count == 0) return mountCommand;
+
+            var end = points[points.Count - 1];
+            float reach = UnitAttack.GetApproachRadius(mount.GetFirstWeapon(), mount, target);
+            var eye = end + (mount.EyePosition - mount.Position);
+            if (!UnitCommand.IsUnitCloseEnough(attack.ApproachPoint, end, eye, attack.ApproachRadius,
+                    attack.NeedLoS, attack.GetTargetLOSObjectFudgeRadius())
+                || UnitCommand.IsUnitCloseEnough(attack.ApproachPoint, end, eye, reach,
+                    attack.NeedLoS, attack.GetTargetLOSObjectFudgeRadius()))
+                return mountCommand;
+
+            // The path ends at the rider's weapon reach. Use vanilla's movement-only proxy so
+            // the boar can carry the rider there without waiting to land its own shorter attack.
+            return new UnitMoveTo(attack.ApproachPoint, attack.ApproachRadius);
         }
 
         // An in-range keyboard attack has no approach path. Adding an out-of-range mount attack

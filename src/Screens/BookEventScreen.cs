@@ -30,7 +30,7 @@ namespace WrathAccess.Screens
     /// notification strip the page shows under the passage (experience, items, alignment shifts, crusade
     /// changes — <see cref="DialogTranscript.Notifications"/>) is appended as rows after the paragraphs:
     /// the VM fires it with the page and clears its lists at once, so it is snapshotted in the
-    /// subscription and kept per page. The skill-check "choose a character" sub-step is still deferred.
+    /// subscription and kept per page. The game's character picker takes focus in its own screen.
     /// </summary>
     public sealed class BookEventScreen : Screen
     {
@@ -52,7 +52,7 @@ namespace WrathAccess.Screens
         private IDisposable _notifSub;
         private readonly List<string> _notifLines = new List<string>(); // the current page's strip
 
-        private static BookEventVM Vm()
+        internal static BookEventVM Vm()
         {
             // In-area OR world-map context (the global map carries its own DialogContextVM) — see
             // DialogTranscript.Context. Interchapter/epilogue is a BookEventVM subclass in its own slot.
