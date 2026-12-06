@@ -745,6 +745,8 @@ namespace WrathAccess
             // Turn-based status: the acting unit's action economy + remaining movement.
             InputManager.Register("combat.status", "Combat status: actions and movement", InputCategory.Exploration,
                 WrathAccess.Exploration.CombatMode.AnnounceStatus).AddBinding(KeyCode.R).Grouped("combat");
+            InputManager.Register("combat.fiveFootStep", "Toggle five-foot step", InputCategory.Exploration,
+                WrathAccess.Exploration.CombatMode.ToggleFiveFoot).AddBinding(KeyCode.F).Grouped("combat");
 
             // Exploration scanner: a categorized, distance-sorted list of things in the current area.
             // On the world map the same keys browse its point list (the map screens Route by context).

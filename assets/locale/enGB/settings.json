@@ -479,6 +479,7 @@
   "bind.party.select6": "Select party member 6",
   "bind.combat.toggleMode": "Toggle turn-based / real-time",
   "bind.combat.status": "Combat status: actions and movement",
+  "bind.combat.fiveFootStep": "Toggle five-foot step",
   "bind.window.character": "Open character sheet",
   "bind.window.inventory": "Open inventory",
   "bind.window.spellbook": "Open spellbook",

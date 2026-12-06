@@ -476,12 +476,14 @@ namespace WrathAccess.Exploration
             get { var t = Turn(); var cu = CurrentUnit; return t != null && cu != null && t.HasFiveFootStep(cu); }
         }
 
+        public static bool CanToggleFiveFoot => InTurnBased && (FiveFootAvailable || FiveFootEngaged);
+
         /// <summary>Toggle five-foot-step mode — exactly the game's panel button
         /// (PredictionPanelBaseView.EnableFiveFoot: flip ModifyMovementLimit).</summary>
         public static void ToggleFiveFoot()
         {
             var t = Turn();
-            if (t == null) return;
+            if (t == null || !CanToggleFiveFoot) return;
             t.ModifyMovementLimit(!t.ModifyMovementLimitValue);
             Tts.Speak(Message.Localized("ui", FiveFootEngaged ? "turn.five_foot_on" : "turn.five_foot_off").Resolve(),
                 interrupt: true);

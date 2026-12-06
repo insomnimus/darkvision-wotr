@@ -229,7 +229,7 @@ namespace WrathAccess.Screens
                 () => (string)UIStrings.Instance.TurnBasedTexts.FiveFeetActionName + ", "
                     + Loc.T(CombatMode.FiveFootEngaged ? "value.on" : "value.off"),
                 CombatMode.ToggleFiveFoot,
-                () => CombatMode.FiveFootAvailable || CombatMode.FiveFootEngaged,
+                () => CombatMode.CanToggleFiveFoot,
                 sound: null));
 
             foreach (var u in InitiativeUnits())
