@@ -277,6 +277,7 @@
   "scan.singular.container": "Container",
   "scan.singular.exit": "Exit",
   "exit.name_to": "{name} to {dest}",
+  "exit.numbered_name": "{name} [{number}]",
   "exit.world_map": "the world map",
   "scan.singular.search_point": "Search point",
   "scan.singular.object": "Object",

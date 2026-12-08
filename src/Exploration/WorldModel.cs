@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Kingmaker;
+using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UI.MVVM._VM.ServiceWindows.LocalMap.Utils; // LocalMapModel
 
 namespace WrathAccess.Exploration
@@ -26,8 +27,7 @@ namespace WrathAccess.Exploration
         // see one exit). The later duplicate is suppressed: same enter point within DupRadius of a
         // tracked transition. Cleared with the pools.
         private static readonly HashSet<object> _suppressed = new HashSet<object>();
-        private static readonly List<Kingmaker.EntitySystem.Entities.MapObjectEntityData> _transitions =
-            new List<Kingmaker.EntitySystem.Entities.MapObjectEntityData>();
+        private static readonly List<MapObjectEntityData> _transitions = new List<MapObjectEntityData>();
         private const float DupRadius = 1.5f;
         private static int _foldedVersion = -1;
         private static string _placeKey; // "area|part" of the last tick; a change re-seats the cursor
@@ -44,6 +44,35 @@ namespace WrathAccess.Exploration
         /// <summary>The tracked item for a game entity (or other registry key), or null — a composite
         /// member has no item of its own.</summary>
         internal static ScanItem Find(object key) => key != null && _items.TryGetValue(key, out var it) ? it : null;
+
+        // Rank within the shared name across all tracked exits, including undiscovered ones.
+        // The scanner's distance order and the player's position do not affect the rank.
+        internal static int ExitNumber(MapObjectEntityData exit, string name)
+        {
+            if (!(Find(exit) is ProxyMapObject)) return 0;
+            int count = 0;
+            int number = 1;
+            foreach (var other in _transitions)
+            {
+                if (ReferenceEquals(other, exit) || !(Find(other) is ProxyMapObject proxy)) continue;
+                if (!string.Equals(proxy.UnnumberedName, name, StringComparison.Ordinal)) continue;
+                count++;
+                if (CompareExits(other, exit) < 0) number++;
+            }
+            return count > 0 ? number : 0;
+        }
+
+        private static int CompareExits(MapObjectEntityData a, MapObjectEntityData b)
+        {
+            int id = string.CompareOrdinal(a.UniqueId, b.UniqueId);
+            if (id != 0) return id;
+            var first = a.Position;
+            var second = b.Position;
+            int x = first.x.CompareTo(second.x);
+            if (x != 0) return x;
+            int z = first.z.CompareTo(second.z);
+            return z != 0 ? z : first.y.CompareTo(second.y);
+        }
 
         public static event Action<ScanItem> Added;
         public static event Action<ScanItem> Removed;
@@ -161,7 +190,7 @@ namespace WrathAccess.Exploration
                 var key = _gone[i];
                 var item = _items[key];
                 _items.Remove(key);
-                if (key is Kingmaker.EntitySystem.Entities.MapObjectEntityData mo) _transitions.Remove(mo);
+                if (key is MapObjectEntityData mo) _transitions.Remove(mo);
                 Removed?.Invoke(item);
             }
         }
@@ -253,7 +282,7 @@ namespace WrathAccess.Exploration
         }
 
         // Same enter point as an already-tracked transition standing within DupRadius.
-        private static bool IsDuplicateTransition(Kingmaker.EntitySystem.Entities.MapObjectEntityData o,
+        private static bool IsDuplicateTransition(MapObjectEntityData o,
             Kingmaker.View.MapObjects.AreaTransitionPart tp)
         {
             Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint ep;

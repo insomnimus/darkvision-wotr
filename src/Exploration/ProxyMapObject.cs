@@ -282,7 +282,16 @@ namespace WrathAccess.Exploration
             return Loc.T("scan.singular.object");
         }
 
-        public override string Name => RealName() ?? TypeWord();
+        internal string UnnumberedName => RealName() ?? TypeWord();
+
+        private string NumberedName(string name)
+        {
+            if (_obj.Get<AreaTransitionPart>() == null) return name;
+            int number = WorldModel.ExitNumber(_obj, name);
+            return number > 0 ? Loc.T("exit.numbered_name", new { name, number }) : name;
+        }
+
+        public override string Name => NumberedName(UnnumberedName);
 
         // Turn the designer's GameObject/prefab name into a readable object name: "Loot_Bag_Big 2" → "Bag
         // Big", "Horgus_Dialogue" → "Horgus", "Go_To_Sull" → "Go To Sull". Owlcat names map-object prefabs
@@ -321,7 +330,9 @@ namespace WrathAccess.Exploration
         // Announce-node = Primary (the leaf: doors / containers.corpse / …); object part-set.
         protected override IEnumerable<Announce.ScanAnnouncement> StateParts()
         {
-            foreach (var p in NameAndType(RealName(), TypeWord())) yield return p;
+            var name = RealName();
+            var type = TypeWord();
+            foreach (var p in NameAndType(NumberedName(name ?? type), name == null ? null : type)) yield return p;
             var check = CheckText();
             if (check != null) yield return new Announce.CheckPart(check);
             var states = StateWords();
