@@ -117,7 +117,9 @@ namespace WrathAccess.Screens
             if (hand != null && hand.CartList != null)
                 foreach (var card in hand.CartList)
                 {
-                    var ev = card != null ? card.KingdomEventUIView : null;
+                    // Hand lists can retain a hidden card after its event moves to another hand.
+                    if (card == null || !card.gameObject.activeInHierarchy) continue;
+                    var ev = card.KingdomEventUIView;
                     if (!(decrees ? ev?.IsProject == true : IsEvent(ev))) continue;
                     any = true;
                     var node = GraphNodes.Button(() => TextUtil.StripRichText(ev.Blueprint.LocalizedName), () =>
