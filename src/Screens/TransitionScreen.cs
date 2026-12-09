@@ -52,10 +52,10 @@ namespace WrathAccess.Screens
             }
 
             if (!hasDestinations)
-                b.AddItem(ControlId.Referenced(vm, "empty"), GraphNodes.Text(() =>
+                b.AddItem(ControlId.Structural("empty"), GraphNodes.Text(() =>
                     TextUtil.StripRichText(UIStrings.Instance.CommonTexts.AlushinyrraTransitionEmpty)));
 
-            b.AddItem(ControlId.Referenced(vm, "close"),
+            b.AddItem(ControlId.Structural("close"),
                 GraphNodes.Button(() => Loc.T("action.close"), Close));
         }
 
