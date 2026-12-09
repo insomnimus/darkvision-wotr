@@ -213,13 +213,17 @@ namespace WrathAccess.Exploration
             return unchecked(count * 1000003 + hash);
         }
 
-        public static void Tick()
+        internal static void InvalidateNow()
         {
+            _invalidateAt = 0f;
+            _builtFor = null;
+        }
+
+        public static void Tick(bool deferRebuild)
+        {
+            if (deferRebuild) return;
             if (_invalidateAt > 0f && UnityEngine.Time.unscaledTime >= _invalidateAt)
-            {
-                _invalidateAt = 0f;
-                _builtFor = null; // full rebuild (rooms + exits) against the settled navmesh
-            }
+                InvalidateNow();
             var game = Game.Instance;
             var area = game?.CurrentlyLoadedArea;
             if (area == null) { _builtFor = null; _label = null; _rooms.Clear(); return; }

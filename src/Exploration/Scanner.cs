@@ -154,7 +154,12 @@ namespace WrathAccess.Exploration
             if (!Active) return;
             // The frontier is derived data recomputed on demand (full-grid work) — refresh it on ITS
             // key, before the rebuild below folds it in, never per frame.
-            if (group == ReviewGroup.Unexplored) { FrontierModel.Refresh(); WorldModel.FoldFrontier(); }
+            if (group == ReviewGroup.Unexplored)
+            {
+                if (AlushinyrraNavigation.IsChanging) { Speak(Loc.T("city.paths_changing")); return; }
+                FrontierModel.Refresh();
+                WorldModel.FoldFrontier();
+            }
             DoCycleReview(group, dir);
         }
 
@@ -326,7 +331,8 @@ namespace WrathAccess.Exploration
                 else _byNode[n.Key] = new List<ScanItem>();
             }
 
-            foreach (var item in WorldModel.Items) Add(item); // Add filters to visible + buckets by node
+            foreach (var item in WorldModel.Items)
+                if (!(item is ProxyFrontier && AlushinyrraNavigation.IsChanging)) Add(item);
 
             var refPos = ScanFrom;
             _everything.Sort((a, b) => a.DistanceTo(refPos).CompareTo(b.DistanceTo(refPos)));
@@ -534,6 +540,15 @@ namespace WrathAccess.Exploration
         // selection-moving action clears it (I "can't interact", Home/Slash plant the cursor on it).
         private static ScanItem _selectionOverride;
 
+        internal static void InvalidateTopologyTargets()
+        {
+            var selected = Selected;
+            if (selected is RoomExitItem) _selectionOverride = null;
+            _everything.RemoveAll(item => item is ProxyFrontier);
+            foreach (var list in _byNode.Values) list.RemoveAll(item => item is ProxyFrontier);
+            _itemIndex = CurrentList?.IndexOf(selected) ?? -1;
+        }
+
         // Opt-in (Exploration → Cursor): once the movement cursor has travelled past a small threshold,
         // the next cycle key starts over nearest-first instead of continuing from the old position —
         // "I moved; now show me what's close" without hand-stepping back through a stale cycle.
@@ -559,6 +574,7 @@ namespace WrathAccess.Exploration
 
         private static void DoCycleRoomExits(int dir)
         {
+            if (AlushinyrraNavigation.IsChanging) { Speak(Loc.T("city.paths_changing")); return; }
             var refPos = ScanFrom;
             var prev = CycleContinueFrom(refPos);
             Rebuild();

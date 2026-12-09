@@ -170,7 +170,7 @@ cursor instead.
 | Key | Action |
 | --- | --- |
 | Alt + W A S D | Pan the camera |
-| Alt+Q / Alt+E | Rotate the camera left / right |
+| Alt+Q / Alt+E | Snap the camera to the next cardinal direction left / right, one step per press |
 | Alt+Page Up / Alt+Page Down | Zoom in / out |
 | Alt+R | Reset the camera, and turn your facing back to north |
 | Alt+C | Read the compass (camera facing) |

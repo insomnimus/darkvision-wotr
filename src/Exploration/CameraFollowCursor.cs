@@ -13,8 +13,8 @@ namespace WrathAccess.Exploration
     /// sideways/forward offset in feet (VIEW-frame: "forward" is up the screen), and a camera angle
     /// relative to the LISTENER's facing — turn the cursor with Q/E and the camera swings with it,
     /// keeping the arrangement. While the mode is on, the existing camera keys change meaning:
-    /// Alt+Q/E adjust the relative angle (person-frame, same convention as the listener), Alt+WASD
-    /// nudge the stored offsets — every adjustment persists as the setting. Zoom keys work in both
+    /// Alt+Q/E step the camera to a cardinal heading and store its relative angle. Alt+WASD
+    /// nudge the stored offsets. Zoom keys work in both
     /// modes (they drive the game's own zoom).
     ///
     /// The glue runs in LateUpdate at +10000 (after the game's camera logic, beside
@@ -83,71 +83,55 @@ namespace WrathAccess.Exploration
             }
         }
 
-        // ---- continuous key adjustments (held-key polled, like the listener's Q/E turn) ----
+        private static float? _preciseAngle;
 
-        // While held, adjustments accumulate in FLOAT shadows and only write back to the (int)
-        // settings on release — one persistence write per gesture, not per frame. Speeds: pan
-        // matches the game's own keyboard scroll (CameraScrollSpeedKeyboard * 0.02 per frame, the
-        // exact formula CameraRig.AddUp uses); rotation matches the listener's continuous turn.
-        private const float TurnSpeedDegPerSec = 90f; // same as ListenerFrame.TurnSpeed
+        internal static void SetAngleForYaw(float yaw)
+        {
+            // Preserve the exact snap when the listener stopped at a fractional heading.
+            float angle = Mathf.DeltaAngle(ListenerFrame.Facing + 180f, yaw);
+            Angle?.Set(Mathf.RoundToInt(angle));
+            _preciseAngle = angle;
+            if (!AlushinyrraNavigation.InCity)
+                Tts.Speak(Loc.T("camera.angle_set", new { angle = Mathf.RoundToInt(angle) }));
+        }
+
+        // Pan offsets accumulate while held and persist once on release.
         private bool _adjusting;
-        private float _angleLive, _oxLive, _ozLive; // degrees / feet, valid while _adjusting
+        private float _oxLive, _ozLive; // feet, valid while _adjusting
 
         private void PollAdjustKeys()
         {
             if (ClearGesture) { ClearGesture = false; _adjusting = false; } // Reset dropped the gesture
-            int rot = 0, dx = 0, dz = 0;
-            if (Input.InputManager.Held("camera.rotateLeft")) rot -= 1;
-            if (Input.InputManager.Held("camera.rotateRight")) rot += 1;
+            int dx = 0, dz = 0;
             if (Input.InputManager.Held("camera.panUp")) dz += 1;
             if (Input.InputManager.Held("camera.panDown")) dz -= 1;
             if (Input.InputManager.Held("camera.panLeft")) dx -= 1;
             if (Input.InputManager.Held("camera.panRight")) dx += 1;
 
-            if (rot == 0 && dx == 0 && dz == 0)
+            if (dx == 0 && dz == 0)
             {
                 if (!_adjusting) return;
                 // Gesture ended: persist once and speak the final arrangement.
                 _adjusting = false;
-                int a = Mathf.RoundToInt(_angleLive);
-                if (a > 180) a -= 360; if (a < -180) a += 360;
-                Angle?.Set(a);
                 OffsetX?.Set(Mathf.RoundToInt(_oxLive));
                 OffsetZ?.Set(Mathf.RoundToInt(_ozLive));
-                if (_gestureTurned)
-                    Tts.Speak(Loc.T("camera.angle_set", new { angle = Angle?.Get() ?? a }), interrupt: true);
-                if (_gesturePanned)
-                    Tts.Speak(Loc.T("camera.offset_set", new { x = OffsetX?.Get() ?? 0, z = OffsetZ?.Get() ?? 0 }),
-                        interrupt: !_gestureTurned);
+                Tts.Speak(Loc.T("camera.offset_set", new { x = OffsetX?.Get() ?? 0, z = OffsetZ?.Get() ?? 0 }),
+                    interrupt: true);
                 return;
             }
 
             if (!_adjusting)
             {
                 _adjusting = true;
-                _angleLive = Angle?.Get() ?? 0;
                 _oxLive = OffsetX?.Get() ?? 0;
                 _ozLive = OffsetZ?.Get() ?? 0;
-                _gestureTurned = _gesturePanned = false;
             }
-            if (rot != 0)
-            {
-                _angleLive += rot * TurnSpeedDegPerSec * Time.unscaledDeltaTime;
-                if (_angleLive > 180f) _angleLive -= 360f;
-                if (_angleLive < -180f) _angleLive += 360f;
-                _gestureTurned = true;
-            }
-            if (dx != 0 || dz != 0)
-            {
-                // The game's per-frame keyboard scroll step, converted to feet (our storage unit).
-                float stepFt = (float)Kingmaker.Settings.SettingsRoot.Controls.CameraScrollSpeedKeyboard
-                    * 0.02f / Geo.MetresPerFoot;
-                _oxLive = Mathf.Clamp(_oxLive + dx * stepFt, OffsetX?.Min ?? -1000, OffsetX?.Max ?? 1000);
-                _ozLive = Mathf.Clamp(_ozLive + dz * stepFt, OffsetZ?.Min ?? -1000, OffsetZ?.Max ?? 1000);
-                _gesturePanned = true;
-            }
+            // The game's per-frame keyboard scroll step, converted to feet (our storage unit).
+            float stepFt = (float)Kingmaker.Settings.SettingsRoot.Controls.CameraScrollSpeedKeyboard
+                * 0.02f / Geo.MetresPerFoot;
+            _oxLive = Mathf.Clamp(_oxLive + dx * stepFt, OffsetX?.Min ?? -1000, OffsetX?.Max ?? 1000);
+            _ozLive = Mathf.Clamp(_ozLive + dz * stepFt, OffsetZ?.Min ?? -1000, OffsetZ?.Max ?? 1000);
         }
-        private bool _gestureTurned, _gesturePanned; // what the gesture touched → what to announce on release
 
         /// <summary>Alt+R: the whole orientation back to default. The listener faces map north again
         /// (ListenerFrame.ResetToNorth — ears and movement keys included); in follow-cursor mode the
@@ -159,6 +143,7 @@ namespace WrathAccess.Exploration
             if (Active)
             {
                 Angle?.Set(0);
+                _preciseAngle = null;
                 OffsetX?.Set(0);
                 OffsetZ?.Set(0);
                 ClearGesture = true; // a held adjust gesture must not write back over the reset on release
@@ -207,7 +192,9 @@ namespace WrathAccess.Exploration
 
             // The rig is mounted looking BACK (rig yaw = view yaw + 180 — see MapFrame): to look along
             // the listener's facing, the rig turns to facing + 180 (+ the user's angle).
-            float yaw = ListenerFrame.Facing + 180f + (_adjusting ? _angleLive : (Angle?.Get() ?? 0));
+            int angle = Angle?.Get() ?? 0;
+            if (_preciseAngle.HasValue && Mathf.RoundToInt(_preciseAngle.Value) != angle) _preciseAngle = null;
+            float yaw = ListenerFrame.Facing + 180f + (_preciseAngle ?? angle);
             // Offsets are stored in the rig's frame, so the arrangement turns with the camera: rotate
             // them by the rig yaw into world space. Feet → metres like every spoken distance.
             float ox = (_adjusting ? _oxLive : (OffsetX?.Get() ?? 0)) * Geo.MetresPerFoot;

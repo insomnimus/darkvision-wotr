@@ -34,6 +34,7 @@ namespace WrathAccess
 
         private static Harmony _harmony;
         private static GameObject _go; // module-owned components (ListenerAnchor); destroyed on Dispose
+        private WrathAccess.Exploration.AlushinyrraNavigation _cityNavigation;
 
         public void Load()
         {
@@ -91,6 +92,7 @@ namespace WrathAccess
                 UnityEngine.Object.DontDestroyOnLoad(_go);
                 _go.AddComponent<WrathAccess.Exploration.ListenerAnchor>();
                 _go.AddComponent<WrathAccess.Exploration.CameraFollowCursor>();
+                _cityNavigation = _go.AddComponent<WrathAccess.Exploration.AlushinyrraNavigation>();
 
 #if DEBUG
                 // Module-owned dev routes on the host's dev server (inert unless the server started).
@@ -123,6 +125,7 @@ namespace WrathAccess
             try { DialogVisibility.Shutdown(); } catch (Exception e) { Log?.Error("[dispose] dialog: " + e); }
             try { _harmony?.UnpatchAll(_harmony.Id); } catch (Exception e) { Log?.Error("[dispose] harmony: " + e); }
             _harmony = null;
+            if (_cityNavigation != null) _cityNavigation.enabled = false;
 #if DEBUG
             try { WrathAccess.Dev.DevModuleRoutes.Unregister(); } catch (Exception e) { Log?.Error("[dispose] dev routes: " + e); }
 #endif
@@ -166,6 +169,7 @@ namespace WrathAccess
                 {
                     _wasEnabled = false;
                     WarningReader.ClearPending();
+                    _cityNavigation?.ResetArea();
                     try { KingdomBuildingCatalogScreen.CloseActive(); } catch (Exception e) { Log?.Error("[disable] building catalog: " + e); }
                     try { FocusMode.Set(false); WrathAccess.Audio.WwiseRuntimeConfig.ReleaseFrameCap(); } catch { }
                 }
@@ -202,7 +206,8 @@ namespace WrathAccess
             WrathAccess.Exploration.CombatMode.TickTurn(); // announce whose turn it is in turn-based combat
             WrathAccess.Exploration.WorldModel.Tick(); // refresh the area entity registry before consumers read it
             WrathAccess.Exploration.FogExplored.Tick(UnityEngine.Time.unscaledDeltaTime); // read the game's explored layer (fog G channel)
-            WrathAccess.Exploration.RoomMap.Tick(); // (re)build the room segmentation on area-part change
+            WrathAccess.Exploration.RoomMap.Tick(_cityNavigation?.DeferRoomBuild == true);
+            _cityNavigation?.Tick();
             WrathAccess.Exploration.Targeting.Tick(); // per-frame upkeep for targeting modes (e.g. finish a pending rest)
             // Unscaled delta: the cursor is a real-time UI element — it must keep moving while the game is
             // paused (the game-scaled dt is 0 when paused, which froze continuous-mode movement).
@@ -829,7 +834,7 @@ namespace WrathAccess
             // Camera (low-vision aid): pan / rotate / follow, replicating the game's own camera controls.
             // Alt+WASD pan, Alt+Q/E rotate, Alt+F follow the selected character. Exploration category, so they
             // are live in an area while we have control and dead in cutscene / dialogue / menus / world map -
-            // exactly where the game itself lets the camera move. Pan/rotate repeat while held.
+            // exactly where the game itself lets the camera move. Pan repeats while held.
             InputManager.Register("camera.panUp", "Pan up", InputCategory.Exploration,
                 WrathAccess.Exploration.CameraControls.PanUp).AddBinding(KeyCode.W, alt: true).Repeating().Grouped("camera");
             InputManager.Register("camera.panDown", "Pan down", InputCategory.Exploration,
@@ -839,9 +844,9 @@ namespace WrathAccess
             InputManager.Register("camera.panRight", "Pan right", InputCategory.Exploration,
                 WrathAccess.Exploration.CameraControls.PanRight).AddBinding(KeyCode.D, alt: true).Repeating().Grouped("camera");
             InputManager.Register("camera.rotateLeft", "Rotate left", InputCategory.Exploration,
-                WrathAccess.Exploration.CameraControls.RotateLeft).AddBinding(KeyCode.Q, alt: true).Repeating().Grouped("camera");
+                WrathAccess.Exploration.CameraControls.RotateLeft).AddBinding(KeyCode.Q, alt: true).Grouped("camera");
             InputManager.Register("camera.rotateRight", "Rotate right", InputCategory.Exploration,
-                WrathAccess.Exploration.CameraControls.RotateRight).AddBinding(KeyCode.E, alt: true).Repeating().Grouped("camera");
+                WrathAccess.Exploration.CameraControls.RotateRight).AddBinding(KeyCode.E, alt: true).Grouped("camera");
             InputManager.Register("camera.follow", "Follow selected character", InputCategory.Exploration,
                 WrathAccess.Exploration.CameraControls.Follow).AddBinding(KeyCode.F, alt: true).Grouped("camera");
             // Alt+C (Alt+F is taken by follow): read the game's spinning HUD compass — camera facing in

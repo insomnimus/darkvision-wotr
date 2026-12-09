@@ -1,15 +1,17 @@
 using System;
 using System.Reflection;
 using Kingmaker;
+using Kingmaker.Blueprints.Area;
 using Kingmaker.EntitySystem.Entities; // UnitEntityData
 using Kingmaker.View;                   // CameraRig
+using UnityEngine;
 
 namespace WrathAccess.Exploration
 {
     /// <summary>
     /// Camera pan / rotate / follow for low-vision players, replicating the game's own camera controls.
-    /// Pan and rotate call the <see cref="CameraRig"/>'s own keyboard scroll/rotate methods (private, so
-    /// reflected — see the reflection-acceptable rule) so they use the game's speed settings and feel; follow
+    /// Pan calls the <see cref="CameraRig"/>'s own keyboard scroll methods. Rotation steps between
+    /// the area map's cardinal headings. Follow
     /// engages the game's <c>CameraController.Follower</c> on the selected character (the same follower the
     /// game releases when you scroll manually). Registered in the Exploration input category, so — exactly
     /// like the game — they work in an area while you have control and go dead in cutscenes, dialogue, menus,
@@ -19,34 +21,39 @@ namespace WrathAccess.Exploration
     {
         private static CameraRig Rig => Game.Instance?.UI?.GetCameraRig();
 
-        // The CameraRig's own private keyboard-scroll / rotate methods — the ones it binds to the game's
-        // camera keys (CameraLeft/Right/Up/Down, CameraRotateLeft/Right). Resolved once.
+        // The CameraRig's private keyboard scroll methods, resolved once.
         private static readonly MethodInfo PanUpM = Method("AddUp");
         private static readonly MethodInfo PanDownM = Method("AddDown");
         private static readonly MethodInfo PanLeftM = Method("AddLeft");
         private static readonly MethodInfo PanRightM = Method("AddRight");
-        private static readonly MethodInfo RotLeftM = Method("RotateLeft");
-        private static readonly MethodInfo RotRightM = Method("RotateRight");
 
         private static MethodInfo Method(string name)
             => typeof(CameraRig).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance);
 
-        // While the follow-cursor camera owns the rig (Vision/Camera), these handlers go quiet: the
-        // same keys are polled as HELD by CameraFollowCursor each frame for CONTINUOUS adjustment of
-        // the persisted arrangement (Alt+WASD glide the view-frame offsets at the game's own keyboard
-        // scroll speed, Alt+Q/E turn the relative angle at the listener's turn speed).
+        // In follow-cursor mode, CameraFollowCursor polls the pan keys to adjust its saved offsets.
         public static void PanUp() { if (!CameraFollowCursor.Active) Invoke(PanUpM); }
         public static void PanDown() { if (!CameraFollowCursor.Active) Invoke(PanDownM); }
         public static void PanLeft() { if (!CameraFollowCursor.Active) Invoke(PanLeftM); }
         public static void PanRight() { if (!CameraFollowCursor.Active) Invoke(PanRightM); }
 
-        // DELIBERATELY CROSSED (user decision, sighted-verified): the game labels rotation by what the
-        // SCENE does on screen — its RotateRight SUBTRACTS camera yaw (world spins right, the camera
-        // itself turns left). By ear there is no scene, only a viewpoint, so our keys speak PERSON
-        // terms: "turn right" = facing yaw increases (north → east) = the game's RotateLeft, and vice
-        // versa. The future rotatable cursor/listener must use this same person-frame convention.
-        public static void RotateLeft() { if (!CameraFollowCursor.Active) Invoke(RotRightM); }
-        public static void RotateRight() { if (!CameraFollowCursor.Active) Invoke(RotLeftM); }
+        public static void RotateLeft() => Rotate(-1);
+        public static void RotateRight() => Rotate(1);
+
+        private static void Rotate(int direction)
+        {
+            var rig = Rig;
+            if (rig == null) return;
+            float north = AreaService.Instance?.CurrentAreaPart?.LocalMapRotation
+                ?? Game.Instance.CurrentlyLoadedArea?.LocalMapRotation ?? 0f;
+            float quarter = Mathf.DeltaAngle(north, rig.transform.eulerAngles.y) / 90f;
+            float nearest = Mathf.Round(quarter);
+            // Unity can return a yaw just to either side of an exact heading.
+            if (Mathf.Abs(quarter - nearest) < 0.0001f) quarter = nearest;
+            float next = direction > 0 ? Mathf.Floor(quarter) + 1f : Mathf.Ceil(quarter) - 1f;
+            float yaw = Mathf.Repeat(north + next * 90f, 360f);
+            if (CameraFollowCursor.Active) CameraFollowCursor.SetAngleForYaw(yaw);
+            rig.RotateToImmediately(yaw);
+        }
 
         // Zoom nudges: with the follow-cursor camera on they adjust the PERSISTED preferred zoom
         // (the glue enforces + eases it); otherwise the game's own transient zoom (its speed, its

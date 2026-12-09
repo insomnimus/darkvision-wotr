@@ -52,6 +52,11 @@ namespace WrathAccess.Exploration
         {
             if (_area == areaName) return;
             _area = areaName;
+            Invalidate();
+        }
+
+        internal static void Invalidate()
+        {
             _nextAt = 0f;
             if (_blobs.Count > 0) { _blobs.Clear(); _version++; }
         }

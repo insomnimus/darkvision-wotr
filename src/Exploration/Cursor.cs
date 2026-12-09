@@ -20,6 +20,7 @@ namespace WrathAccess.Exploration
         /// (<see cref="Set"/>) always target the real in-area point (that's what the map screen's
         /// Enter does: plant the world cursor from under the override).</summary>
         public static Vector3? Position => _provider != null ? _provider() : _raw;
+        internal static Vector3? WorldPosition => _raw;
         public static bool Has => Position.HasValue;
         public static void Set(Vector3 p) => _raw = p;
         public static void Clear() => _raw = null;
