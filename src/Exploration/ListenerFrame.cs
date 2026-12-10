@@ -51,7 +51,6 @@ namespace WrathAccess.Exploration
             if (WrathAccess.Input.InputManager.Held("explore.turnLeft")) dir -= 1;
             if (WrathAccess.Input.InputManager.Held("explore.turnRight")) dir += 1;
             if (dir == 0) return;
-            AlushinyrraNavigation.OnListenerTurn();
 
             // Fire exactly ON the 45° lines (floor-based: the interval index changes the moment the
             // facing crosses a multiple) — NOT at the rounded-sector midpoints, which fired the
@@ -82,7 +81,6 @@ namespace WrathAccess.Exploration
         private static void Step(int dir)
         {
             FollowArea();
-            AlushinyrraNavigation.OnListenerTurn();
             float cur = MapFacing / 45f; // 45° multiples of the MAP frame
             float next = dir > 0 ? Mathf.Floor(cur + 1f) : Mathf.Ceil(cur - 1f);
             SetFacing(MapFrame.ToWorld(next * 45f));

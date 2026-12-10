@@ -167,6 +167,8 @@ These keys drive the game's camera, for players with some vision. With **Camera 
 turned on (**Settings → All settings → Vision**), they adjust where the camera sits relative to the
 cursor instead.
 
+In Alushinyrra, camera-controlled routes stay open. You can explore the city at any camera angle.
+
 | Key | Action |
 | --- | --- |
 | Alt + W A S D | Pan the camera |

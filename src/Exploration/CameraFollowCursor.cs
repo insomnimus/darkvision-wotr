@@ -91,8 +91,7 @@ namespace WrathAccess.Exploration
             float angle = Mathf.DeltaAngle(ListenerFrame.Facing + 180f, yaw);
             Angle?.Set(Mathf.RoundToInt(angle));
             _preciseAngle = angle;
-            if (!AlushinyrraNavigation.InCity)
-                Tts.Speak(Loc.T("camera.angle_set", new { angle = Mathf.RoundToInt(angle) }));
+            Tts.Speak(Loc.T("camera.angle_set", new { angle = Mathf.RoundToInt(angle) }));
         }
 
         // Pan offsets accumulate while held and persist once on release.

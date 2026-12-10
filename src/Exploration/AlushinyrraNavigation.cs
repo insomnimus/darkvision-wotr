@@ -1,45 +1,40 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using Kingmaker;
-using Kingmaker.AreaLogic.AlushenyrraIsles;
 using Kingmaker.Blueprints.Area;
 using Kingmaker.Designers.EventConditionActionSystem.Events;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.GameModes;
 using Kingmaker.PubSubSystem;
 using Locations.Alushenyrra;
 using Pathfinding;
 using UnityEngine;
-using WrathAccess.Input;
 using WrathAccess.Screens;
 
 namespace WrathAccess.Exploration
 {
-    internal sealed class AlushinyrraNavigation : GraphModifier, ICameraRotationStateHandler,
-        IIsleStateEnterHandler, IIsleStateExitHandler, IAreaHandler
+    internal sealed class AlushinyrraNavigation : GraphModifier, IIsleStateEnterHandler,
+        IIsleStateExitHandler, IAreaHandler
     {
         private const float GraphQuietTime = 0.35f;
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         private static readonly FieldInfo HasCuts = typeof(IsleStateControllerView).GetField("m_HasNavmeshCuts", PrivateInstance);
         private static readonly FieldInfo IsleState = typeof(IsleStateControllerView).GetField("m_State", PrivateInstance);
         private static readonly object Transition = IsleState == null ? null : Enum.Parse(IsleState.FieldType, "Transition");
-        private static readonly FieldInfo LastDirection = typeof(IslesController).GetField("m_LastDir", PrivateInstance);
-
         private static AlushinyrraNavigation _instance;
         private readonly HashSet<IsleStateControllerView> _movingIsles = new HashSet<IsleStateControllerView>();
+        private readonly HashSet<IsleStateControllerView> _initializedIsles = new HashSet<IsleStateControllerView>();
         private BlueprintAreaPart _part;
-        private CameraDirection? _direction;
         private Vector3? _cursorAtChange;
         private bool _cursorHadGround;
         private bool _inCity;
+        private bool _layoutPending;
         private bool _changing;
         private bool _waitingForRooms;
-        private bool _gaveCameraHint;
         private float _lastUpdate;
-        private float _cameraHintAt;
 
         internal static bool IsChanging => _instance != null && _instance._changing;
-        internal static bool InCity => _instance != null && _instance._inCity;
         internal bool DeferRoomBuild => _changing && !_waitingForRooms;
 
         protected override void OnEnable()
@@ -58,17 +53,25 @@ namespace WrathAccess.Exploration
         }
 
         public void OnAreaBeginUnloading() => ResetArea();
-        public void OnAreaDidLoad() { }
+        public void OnAreaDidLoad() => ResetArea();
+
+        internal static void OnIslandAttached(IsleStateControllerView isle)
+        {
+            if (_instance == null || !AlushinyrraLayout.IsCity(Game.Instance?.CurrentlyLoadedArea?.name)) return;
+            _instance._initializedIsles.Remove(isle);
+            _instance._layoutPending = true;
+        }
 
         internal void ResetArea()
         {
+            AlushinyrraLayout.Release();
             _part = null;
             _inCity = false;
-            _direction = null;
+            _layoutPending = false;
             _changing = false;
             _waitingForRooms = false;
-            _cameraHintAt = 0f;
             _movingIsles.Clear();
+            _initializedIsles.Clear();
         }
 
         private void SyncArea()
@@ -77,54 +80,21 @@ namespace WrathAccess.Exploration
             if (part == _part) return;
             ResetArea();
             _part = part;
+            _inCity = part != null && AlushinyrraLayout.IsCity(Game.Instance?.CurrentlyLoadedArea?.name);
+            _layoutPending = _inCity;
+        }
+
+        private void ApplyLayoutWhenReady()
+        {
+            if (!_inCity || !_layoutPending || AstarPath.active == null
+                || LoadingProcess.Instance?.IsLoadingScreenActive == true) return;
             var game = Game.Instance;
-            _inCity = part != null && game?.CurrentlyLoadedArea?.name?.StartsWith("Alushinyrra", StringComparison.Ordinal) == true;
-            if (_inCity && game.IslesController != null)
-                _direction = (CameraDirection?)LastDirection?.GetValue(game.IslesController);
-        }
+            if (game.Player == null || (game.CurrentMode != GameModeType.Default
+                && game.CurrentMode != GameModeType.Pause)) return;
 
-        public void StateChange(CameraDirection direction)
-        {
-            SyncArea();
-            if (!Main.Enabled || !_inCity || direction == _direction) return;
-            _direction = direction;
-            _cameraHintAt = 0f;
-            _gaveCameraHint = true;
-            if (CanSpeak)
-                Tts.Speak(Loc.T("city.facing", new { direction = DirectionWord(direction) }));
-        }
-
-        internal static void OnListenerTurn()
-        {
-            var city = _instance;
-            if (city != null && city._inCity && !city._gaveCameraHint && !CameraFollowCursor.Active)
-                city._cameraHintAt = Time.unscaledTime + 0.6f;
-        }
-
-        private void SpeakCameraHint()
-        {
-            if (_cameraHintAt <= 0f || Time.unscaledTime < _cameraHintAt || !CanSpeak) return;
-            _cameraHintAt = 0f;
-            _gaveCameraHint = true;
-            var keys = InputManager.Actions
-                .Where(action => action.Key == "camera.rotateLeft" || action.Key == "camera.rotateRight")
-                .SelectMany(action => action.Bindings)
-                .Select(binding => binding.DisplayName);
-            var shortcuts = string.Join(", ", keys);
-            Tts.Speak(string.IsNullOrEmpty(shortcuts)
-                ? Loc.T("city.camera_hint_unbound")
-                : Loc.T("city.camera_hint", new { shortcuts }));
-        }
-
-        private static string DirectionWord(CameraDirection direction)
-        {
-            switch (direction)
-            {
-                case CameraDirection.West: return Loc.T("geo.west");
-                case CameraDirection.South: return Loc.T("geo.south");
-                case CameraDirection.East: return Loc.T("geo.east");
-                default: return Loc.T("geo.north");
-            }
+            _layoutPending = false;
+            try { AlushinyrraLayout.Apply(game, _initializedIsles); }
+            catch (Exception e) { Main.Log?.Error("[city] applying fixed layout: " + e); }
         }
 
         public void OnStateEnter(IsleStateControllerView isle, string state) => IsleChanged(isle);
@@ -135,7 +105,7 @@ namespace WrathAccess.Exploration
             SyncArea();
             if (!Main.Enabled || !_inCity || isle == null || !Equals(HasCuts?.GetValue(isle), true)) return;
             _movingIsles.Add(isle);
-            _lastUpdate = Time.time;
+            _lastUpdate = Time.unscaledTime;
             _waitingForRooms = false;
             if (_changing) return;
 
@@ -150,14 +120,14 @@ namespace WrathAccess.Exploration
         {
             // Tile cuts reach this callback after A* has applied the work item and updated connectivity.
             if (!_changing) return;
-            _lastUpdate = Time.time;
+            _lastUpdate = Time.unscaledTime;
             _waitingForRooms = false;
         }
 
         internal void Tick()
         {
             SyncArea();
-            SpeakCameraHint();
+            ApplyLayoutWhenReady();
             if (!_changing) return;
 
             var position = Cursor.WorldPosition;
@@ -202,11 +172,10 @@ namespace WrathAccess.Exploration
 
         private bool HasSettled()
         {
-            var game = Game.Instance;
             var astar = AstarPath.active;
-            if (game.IsPaused || game.IslesController.RotationLocked || astar == null
+            if (astar == null
                 || astar.IsAnyGraphUpdateQueued || astar.IsAnyGraphUpdateInProgress || astar.IsAnyWorkItemInProgress
-                || Time.time - _lastUpdate < GraphQuietTime) return false;
+                || Time.unscaledTime - _lastUpdate < GraphQuietTime) return false;
             foreach (var isle in _movingIsles)
                 if (isle != null && isle.isActiveAndEnabled && Transition != null
                     && Equals(IsleState.GetValue(isle), Transition)) return false;
