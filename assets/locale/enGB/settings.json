@@ -163,6 +163,8 @@
   "overlay.log.crusade.deaths": "Unit deaths",
 
   "category.enhancements": "Enhancements",
+  "category.cheats": "Cheats",
+  "cheats.enabled": "Enable cheating",
   "enh.neutrals_ignore_fog": "Neutral NPCs ignore fog of war",
   "enh.companions_ignore_fog": "Companions ignore fog of war",
   "enh.strategic_hints": "Strategic hints (spawn points, enemy objectives)",
@@ -656,6 +658,7 @@
   "bind.party.hold": "Hold position",
   "bind.party.stealth": "Toggle stealth",
   "bind.party.stop": "Stop",
+  "bind.party.teleportToCursor": "Teleport selected party members to cursor",
   "bind.review.nextUnexplored": "Review next unexplored space",
   "bind.review.nextStrategic": "Review next strategic point",
   "bind.bookmark.open": "Open bookmarks",

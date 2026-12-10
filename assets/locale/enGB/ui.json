@@ -321,6 +321,8 @@
   "party.hold_on": "Holding position",
   "party.hold_off": "Hold released",
   "party.stopped": "Stopped",
+  "cheats.no_selected_party": "No party members selected",
+  "cheats.teleported_selected_party": "Selected party members teleported to cursor",
   "party.stealth_on": "Stealth on",
   "party.stealth_off": "Stealth off",
   "party.ai_on": "AI on",

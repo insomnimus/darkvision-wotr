@@ -36,6 +36,7 @@ namespace WrathAccess.Screens
         private static readonly (string key, string label, string loc)[] Tabs =
         {
             ("audio", "Audio", "category.audio"),
+            ("cheats", "Cheats", "category.cheats"),
             ("cursor", "Cursor", "category.cursor"),
             ("enhancements", "Enhancements", "category.enhancements"),
             ("events", "Events", "category.events"),
@@ -266,21 +267,11 @@ namespace WrathAccess.Screens
                     foreach (var s in d.Children) ModSettingNodes.Emit(b, s, k);
                 }
             }
-            else if (key == "enhancements")
+            else if (key == "cheats" || key == "enhancements" || key == "vision")
             {
-                // Deliberate deviations from sighted parity that help blind players (each one a
-                // documented exception to the surface-only-what's-visible rule) — rendered generically.
-                var enh = ModSettings.Root.Get<CategorySetting>("enhancements");
-                if (enh != null)
-                    foreach (var s in enh.Children) ModSettingNodes.Emit(b, s, k);
-            }
-            else if (key == "vision")
-            {
-                // Low-vision aids (the follow-cursor camera) — rendered generically; the camera
-                // subcategory comes out as a collapsible tree group.
-                var vis = ModSettings.Root.Get<CategorySetting>("vision");
-                if (vis != null)
-                    foreach (var s in vis.Children) ModSettingNodes.Emit(b, s, k);
+                var category = ModSettings.Root.Get<CategorySetting>(key);
+                if (category != null)
+                    foreach (var s in category.Children) ModSettingNodes.Emit(b, s, k);
             }
             else if (key == "cursor")
             {
@@ -549,6 +540,7 @@ namespace WrathAccess.Screens
             switch (key)
             {
                 case "audio": return new[] { "audio" };
+                case "cheats": return new[] { "cheats" };
                 case "cursor": return new[] { "cursor" };
                 case "exploration": return new[]
                 {

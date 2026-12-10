@@ -444,6 +444,7 @@ namespace WrathAccess
             // Enhancements = deliberate deviations from sighted parity that materially help blind
             // players — opt-outable, gathered under one category (see Enhancements).
             WrathAccess.Enhancements.RegisterSettings();
+            WrathAccess.Exploration.PartyTeleport.RegisterSettings();
 
             // Vision = low-vision aids (the follow-cursor camera lives here).
             WrathAccess.Exploration.CameraFollowCursor.RegisterSettings();
@@ -687,6 +688,8 @@ namespace WrathAccess
                 WrathAccess.Exploration.PartySelection.ToggleHold).AddBinding(KeyCode.H).Grouped("party");
             InputManager.Register("party.stop", "Stop", InputCategory.Exploration,
                 WrathAccess.Exploration.PartySelection.Stop).AddBinding(KeyCode.G).Grouped("party");
+            InputManager.Register("party.teleportToCursor", "Teleport selected party members to cursor", InputCategory.Exploration,
+                WrathAccess.Exploration.PartyTeleport.ToCursor).AddBinding(KeyCode.Backspace, ctrl: true).Grouped("party");
             // Stealth (Ctrl+S) / AI control (Ctrl+D): the action-bar sneak + AI toggles, on the selection.
             InputManager.Register("party.stealth", "Toggle stealth", InputCategory.Exploration,
                 WrathAccess.Exploration.PartySelection.ToggleStealth).AddBinding(KeyCode.S, ctrl: true).Grouped("party");
