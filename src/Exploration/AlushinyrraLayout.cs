@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using Kingmaker;
+using Kingmaker.ElementsSystem;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Tutorial;
 using Locations.Alushenyrra;
@@ -129,6 +130,12 @@ namespace WrathAccess.Exploration
                 changed |= SetState(isle, state);
                 animator.enabled = false;
             }
+
+            // Recheck the guild after both controllers are settled, including on a reload
+            // where the animators may already be in their selected states.
+            if (game.CurrentlyLoadedArea.name == MiddleCity && pending.Count != 0)
+                game.Player.EtudesSystem.UpdateEtudes();
+
             if (!changed) return;
 
             var astar = AstarPath.active;
@@ -186,6 +193,23 @@ namespace WrathAccess.Exploration
         {
             private static void Postfix(IsleStateControllerView __instance)
                 => AlushinyrraNavigation.OnIslandAttached(__instance);
+        }
+
+        [HarmonyPatch(typeof(IsleStateCondition), "CheckCondition")]
+        private static class GuildEntrancePatch
+        {
+            private static void Postfix(IsleStateCondition __instance, IsleEvaluator ___m_Isle,
+                string ___m_State, ref bool __result)
+            {
+                // The guild's rotation gate normally requires Mainland and WesternIsland
+                // to be in opposite poses. The fixed layout puts both in FirstState and
+                // has walkable ground at the door. Keep the rest of the etude's gates.
+                if (__result || !Main.Enabled || ___m_State != Second
+                    || __instance.Owner?.name != "Alushinyrra_MediumCity_AssasinsGuild") return;
+                var isle = ___m_Isle.GetValue();
+                if (isle != null && isle.name == "WesternIsland" && _frozen.ContainsKey(isle))
+                    __result = true;
+            }
         }
 
         [HarmonyPatch(typeof(TutorialSystem), "Trigger")]
