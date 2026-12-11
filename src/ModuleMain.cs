@@ -444,7 +444,7 @@ namespace WrathAccess
             // Enhancements = deliberate deviations from sighted parity that materially help blind
             // players — opt-outable, gathered under one category (see Enhancements).
             WrathAccess.Enhancements.RegisterSettings();
-            WrathAccess.Exploration.PartyTeleport.RegisterSettings();
+            Cheats.RegisterSettings();
 
             // Vision = low-vision aids (the follow-cursor camera lives here).
             WrathAccess.Exploration.CameraFollowCursor.RegisterSettings();

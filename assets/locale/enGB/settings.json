@@ -165,6 +165,7 @@
   "category.enhancements": "Enhancements",
   "category.cheats": "Cheats",
   "cheats.enabled": "Enable cheating",
+  "cheats.cheap_respecs": "Cheap re-specs",
   "enh.neutrals_ignore_fog": "Neutral NPCs ignore fog of war",
   "enh.companions_ignore_fog": "Companions ignore fog of war",
   "enh.strategic_hints": "Strategic hints (spawn points, enemy objectives)",

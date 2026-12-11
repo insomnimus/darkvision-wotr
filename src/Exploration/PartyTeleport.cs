@@ -1,24 +1,14 @@
 using System.Linq;
 using Kingmaker;
 using WrathAccess.Screens;
-using WrathAccess.Settings;
 
 namespace WrathAccess.Exploration
 {
     internal static class PartyTeleport
     {
-        private const string EnabledPath = "cheats.enabled";
-
-        public static void RegisterSettings()
-        {
-            var cheats = new CategorySetting("cheats", "Cheats", localizationKey: "category.cheats");
-            cheats.Add(new BoolSetting("enabled", "Enable cheating", false, EnabledPath));
-            ModSettings.Root.Add(cheats);
-        }
-
         public static void ToCursor()
         {
-            if (ModSettings.GetSetting<BoolSetting>(EnabledPath)?.Get() != true
+            if (!Cheats.Enabled
                 || !ControlState.HasControl || ScreenManager.Current?.Key != "ctx.ingame") return;
 
             var game = Game.Instance;
