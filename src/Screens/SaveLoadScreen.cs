@@ -95,7 +95,10 @@ namespace WrathAccess.Screens
                         // arrowing down the list reads the whole row); the cells repeat them
                         // individually under their column headers for Left/Right inspection.
                         sheet.Row(
-                            GraphNodes.SelectionItem(s, () => SlotName(s), extraParts: new[]
+                            // The game's virtualized list sets IsAvailable when a row binds to a view.
+                            // Keyboard navigation also reaches saves whose views are offscreen.
+                            GraphNodes.SelectionItem(s, () => SlotName(s), available: () => !s.IsEmpty.Value,
+                                extraParts: new[]
                             {
                                 new NodeAnnouncement(() => s.CharacterName.Value),
                                 new NodeAnnouncement(() => s.LocationName.Value),
