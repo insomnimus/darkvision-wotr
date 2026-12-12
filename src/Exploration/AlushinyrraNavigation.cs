@@ -28,7 +28,7 @@ namespace WrathAccess.Exploration
         private BlueprintAreaPart _part;
         private Vector3? _cursorAtChange;
         private bool _cursorHadGround;
-        private bool _inCity;
+        private bool _hasLayout;
         private bool _layoutPending;
         private bool _changing;
         private bool _waitingForRooms;
@@ -57,7 +57,7 @@ namespace WrathAccess.Exploration
 
         internal static void OnIslandAttached(IsleStateControllerView isle)
         {
-            if (_instance == null || !AlushinyrraLayout.IsCity(Game.Instance?.CurrentlyLoadedArea?.name)) return;
+            if (_instance == null || !AlushinyrraLayout.HasLayout(Game.Instance?.CurrentlyLoadedArea?.name)) return;
             _instance._initializedIsles.Remove(isle);
             _instance._layoutPending = true;
         }
@@ -66,7 +66,7 @@ namespace WrathAccess.Exploration
         {
             AlushinyrraLayout.Release();
             _part = null;
-            _inCity = false;
+            _hasLayout = false;
             _layoutPending = false;
             _changing = false;
             _waitingForRooms = false;
@@ -80,17 +80,18 @@ namespace WrathAccess.Exploration
             if (part == _part) return;
             ResetArea();
             _part = part;
-            _inCity = part != null && AlushinyrraLayout.IsCity(Game.Instance?.CurrentlyLoadedArea?.name);
-            _layoutPending = _inCity;
+            _hasLayout = part != null && AlushinyrraLayout.HasLayout(Game.Instance?.CurrentlyLoadedArea?.name);
+            _layoutPending = _hasLayout;
         }
 
         private void ApplyLayoutWhenReady()
         {
-            if (!_inCity || !_layoutPending || AstarPath.active == null
+            if (!_hasLayout || AstarPath.active == null
                 || LoadingProcess.Instance?.IsLoadingScreenActive == true) return;
             var game = Game.Instance;
             if (game.Player == null || (game.CurrentMode != GameModeType.Default
                 && game.CurrentMode != GameModeType.Pause)) return;
+            if (!_layoutPending && !AlushinyrraLayout.TowerLayoutChanged(_initializedIsles)) return;
 
             _layoutPending = false;
             try { AlushinyrraLayout.Apply(game, _initializedIsles); }
@@ -103,7 +104,7 @@ namespace WrathAccess.Exploration
         private void IsleChanged(IsleStateControllerView isle)
         {
             SyncArea();
-            if (!Main.Enabled || !_inCity || isle == null || !Equals(HasCuts?.GetValue(isle), true)) return;
+            if (!Main.Enabled || !_hasLayout || isle == null || !Equals(HasCuts?.GetValue(isle), true)) return;
             _movingIsles.Add(isle);
             _lastUpdate = Time.unscaledTime;
             _waitingForRooms = false;

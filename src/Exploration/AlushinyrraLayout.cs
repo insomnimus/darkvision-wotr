@@ -11,12 +11,14 @@ using UnityEngine;
 
 namespace WrathAccess.Exploration
 {
-    /// <summary>Keeps the native open poses, collision and state actions of the city obstacles.</summary>
+    /// <summary>Keeps walkable layouts for camera-driven obstacles in Alushinyrra and the tower puzzle.</summary>
     internal static class AlushinyrraLayout
     {
         private const string LowerCity = "AlushinyrraLowerCity";
         private const string MiddleCity = "AlushinyrraMediumCity";
         private const string UpperCity = "AlushinyrraHigherCity";
+        private const string Tower = "StorytellerTower";
+        private const string TowerPuzzleScene = "StorytellerTower_F2_Puzzle_Mechanics";
         private const string First = "FirstState";
         private const string Second = "SecondState";
 
@@ -50,10 +52,25 @@ namespace WrathAccess.Exploration
                     ["StorytellerIsland"] = First,
                     ["VellexiaIsland"] = First,
                 },
+                [Tower] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["UpperBridges"] = "BridgesState01",
+                    ["LowerBridges"] = "BridgesState02",
+                    ["Platform01"] = "PlatformBottomState",
+                    ["Platform02"] = "PlatformBottomState",
+                    ["Platform03"] = "PlatformTopState",
+                    ["Platform04"] = "PlatformBottomState",
+                    // The upper-floor loot is on the lowered lift and the two level bridges.
+                    ["Platform05"] = "PlatformBottomState",
+                    ["RotatingBridge1"] = "BridgeRotateState01",
+                    ["RotatingBridge2"] = "BridgeRotateState01",
+                },
             };
 
         private static readonly AccessTools.FieldRef<IsleStateControllerView, Animator> IsleAnimator =
             AccessTools.FieldRefAccess<IsleStateControllerView, Animator>("m_IsleAnimator");
+        private static readonly AccessTools.FieldRef<IsleStateControllerView, AnimatorState[]> IsleStates =
+            AccessTools.FieldRefAccess<IsleStateControllerView, AnimatorState[]>("m_States");
         private static readonly Func<IsleStateControllerView, string, bool> SetState =
             AccessTools.MethodDelegate<Func<IsleStateControllerView, string, bool>>(
                 AccessTools.Method(typeof(IsleStateControllerView), "SetState"));
@@ -66,12 +83,29 @@ namespace WrathAccess.Exploration
 
         private static Dictionary<IsleStateControllerView, bool> _frozen =
             new Dictionary<IsleStateControllerView, bool>();
+        private static readonly Dictionary<IsleStateControllerView, (Animator Animator, int StateHash)> TowerPoses =
+            new Dictionary<IsleStateControllerView, (Animator Animator, int StateHash)>();
+        private static readonly Dictionary<NavmeshCut, IsleStateControllerView> TowerCuts =
+            new Dictionary<NavmeshCut, IsleStateControllerView>();
 
-        internal static bool IsCity(string area) => area != null && OpenStates.ContainsKey(area);
+        internal static bool HasLayout(string area) => area != null && OpenStates.ContainsKey(area);
 
         internal static void Release()
         {
             if (_frozen.Count == 0) return;
+            foreach (var entry in TowerCuts)
+            {
+                var cut = entry.Key;
+                var isle = entry.Value;
+                if (cut == null || isle == null) continue;
+                var animator = IsleAnimator(isle);
+                if (animator == null) continue;
+                var current = animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
+                var state = Array.Find(IsleStates(isle), s => s.AnimatorHash == current);
+                cut.enabled = state != null && Array.IndexOf(state.NavmeshCuts, cut) >= 0;
+            }
+            TowerCuts.Clear();
+            TowerPoses.Clear();
             var released = _frozen;
             _frozen = new Dictionary<IsleStateControllerView, bool>();
             foreach (var entry in released)
@@ -85,14 +119,35 @@ namespace WrathAccess.Exploration
             }
         }
 
+        internal static bool TowerLayoutChanged(HashSet<IsleStateControllerView> initialized)
+        {
+            bool changed = false;
+            foreach (var entry in TowerPoses)
+            {
+                if (entry.Key == null || !entry.Key.isActiveAndEnabled) continue;
+                var (animator, stateHash) = entry.Value;
+                if (animator == null || (!animator.enabled
+                    && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == stateHash)) continue;
+                changed |= initialized.Remove(entry.Key);
+            }
+            foreach (var entry in TowerCuts)
+                if (entry.Key != null && entry.Key.isActiveAndEnabled && entry.Value != null)
+                    changed |= initialized.Remove(entry.Value);
+            return changed;
+        }
+
         internal static void Apply(Game game, HashSet<IsleStateControllerView> initialized)
         {
-            if (!OpenStates.TryGetValue(game.CurrentlyLoadedArea.name, out var states)) return;
+            string area = game.CurrentlyLoadedArea.name;
+            if (!OpenStates.TryGetValue(area, out var states)) return;
+            bool tower = area == Tower;
 
             var pending = new List<(IsleStateControllerView Isle, Animator Animator, string State)>();
             var passengers = new List<(UnitEntityData Unit, Transform Pivot, Vector3 Local, Vector3 Before)>();
             foreach (var isle in UnityEngine.Object.FindObjectsOfType<IsleStateControllerView>())
             {
+                if (tower && (isle.gameObject.scene.name != TowerPuzzleScene || !states.ContainsKey(isle.name)
+                    || IsleStates(isle)?.Length is null or 0)) continue;
                 var animator = IsleAnimator(isle);
                 if (animator == null || !initialized.Add(isle)) continue;
 
@@ -127,13 +182,28 @@ namespace WrathAccess.Exploration
                 // evaluate the disabled animator with Animator.Update(0).
                 if (!_frozen.ContainsKey(isle)) _frozen.Add(isle, animator.keepAnimatorStateOnDisable);
                 animator.keepAnimatorStateOnDisable = true;
-                changed |= SetState(isle, state);
+                bool stateChanged = SetState(isle, state);
+                if (tower)
+                {
+                    int stateHash = Animator.StringToHash(state);
+                    // SetState compares the stored state, which can still match after the
+                    // animator itself resets during a visibility or cutscene change.
+                    if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash != stateHash)
+                    {
+                        animator.Play(stateHash, 0, 0f);
+                        animator.Update(0f);
+                        stateChanged = true;
+                    }
+                    TowerPoses[isle] = (animator, stateHash);
+                    stateChanged |= OpenTowerRoutes(isle);
+                }
                 animator.enabled = false;
+                changed |= stateChanged;
             }
 
             // Recheck the guild after both controllers are settled, including on a reload
             // where the animators may already be in their selected states.
-            if (game.CurrentlyLoadedArea.name == MiddleCity && pending.Count != 0)
+            if (area == MiddleCity && pending.Count != 0)
                 game.Player.EtudesSystem.UpdateEtudes();
 
             if (!changed) return;
@@ -145,6 +215,23 @@ namespace WrathAccess.Exploration
             RoomMap.InvalidateNow();
             FrontierModel.Invalidate();
             Scanner.InvalidateTopologyTargets();
+        }
+
+        private static bool OpenTowerRoutes(IsleStateControllerView isle)
+        {
+            // The chosen poses line up with the baked walkways to the levers and upper-floor loot.
+            // Keep those walkways open when the native states enable their camera-driven cuts.
+            bool changed = false;
+            foreach (var state in IsleStates(isle))
+                foreach (var cut in state.NavmeshCuts)
+                {
+                    if (cut == null) continue;
+                    TowerCuts[cut] = isle;
+                    if (!cut.enabled) continue;
+                    cut.enabled = false;
+                    changed = true;
+                }
+            return changed;
         }
 
         private static void RestoreGround(List<(UnitEntityData Unit, Transform Pivot, Vector3 Local, Vector3 Before)> passengers)
@@ -178,7 +265,12 @@ namespace WrathAccess.Exploration
         [HarmonyPatch(typeof(IsleStateControllerView), "TryRunMovement")]
         private static class CameraMovementPatch
         {
-            private static bool Prefix() => !Main.Enabled || !IsCity(Game.Instance?.CurrentlyLoadedArea?.name);
+            private static bool Prefix(IsleStateControllerView __instance)
+            {
+                if (!Main.Enabled) return true;
+                string area = Game.Instance?.CurrentlyLoadedArea?.name;
+                return area == Tower ? !_frozen.ContainsKey(__instance) : !HasLayout(area);
+            }
         }
 
         [HarmonyPatch(typeof(IsleStateControllerView), "UpdateAnimatorState")]
