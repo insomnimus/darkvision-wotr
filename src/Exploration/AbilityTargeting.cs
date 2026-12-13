@@ -7,6 +7,7 @@ using Kingmaker.UI.MVVM._VM.ActionBar; // ActionBarSlotVM
 using Kingmaker.UI.UnitSettings; // MechanicActionBarSlot subtypes
 using Kingmaker.UnitLogic.Abilities; // AbilityData
 using Kingmaker.UnitLogic.Abilities.Blueprints; // AbilityTargetAnchor
+using Kingmaker.UnitLogic.Class.Kineticist; // AbilityKineticist
 using Kingmaker.UnitLogic.Commands; // UnitUseAbility
 using Kingmaker.UnitLogic.Commands.Base; // UnitCommand (IsUnitCloseEnough)
 using UnityEngine;
@@ -94,6 +95,20 @@ namespace WrathAccess.Exploration
             return null;
         }
 
+        internal static bool IsKineticBlastContainer(MechanicActionBarSlot slot)
+        {
+            return slot is MechanicActionBarSlotAbility abilitySlot
+                && abilitySlot.Ability?.Blueprint.HasVariants == true
+                && abilitySlot.Ability.Blueprint.GetComponent<AbilityKineticist>() != null;
+        }
+
+        internal static bool IsSingleTargetedBlast(MechanicActionBarSlot slot, List<MechanicActionBarSlot> conversions)
+        {
+            return conversions.Count == 1 && IsKineticBlastContainer(slot)
+                && conversions[0] is MechanicActionBarSlotSpontaneusConvertedSpell blast
+                && blast.Spell != null && blast.Spell.TargetAnchor != AbilityTargetAnchor.Owner;
+        }
+
         /// <summary>True when activating this slot FIRES on the spot with no further prompt: an
         /// owner-anchored ability that is castable now (the game casts it straight from the click),
         /// or a non-ability slot (items, activatable toggles — routed to OnMainClick). Targeted
@@ -150,6 +165,11 @@ namespace WrathAccess.Exploration
         {
             var subs = ConversionSlots(slot);
             if (subs.Count == 0) return false;
+            if (IsSingleTargetedBlast(slot, subs))
+            {
+                PickConversion(subs[0]);
+                return true;
+            }
             var labels = new List<string>();
             foreach (var s in subs) labels.Add(s.GetTitle());
             WrathAccess.Screens.ChoiceSubmenuScreen.Open(slot.GetTitle(), labels, -1, i => PickConversion(subs[i]),

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UI.MVVM._VM.ActionBar;
 using Kingmaker.UI.UnitSettings; // MechanicActionBarSlot + subtypes
+using WrathAccess.Exploration;
 using WrathAccess.UI.Graph;
 
 namespace WrathAccess.UI
@@ -52,8 +53,13 @@ namespace WrathAccess.UI
                 OnDelete = () => ActionBarDrag.ClearSlot(vm), // Delete: the mouse "drop it off the bar"
                 OnTooltip = () =>
                 {
-                    var tpl = slot()?.GetTooltipTemplate();
-                    if (tpl != null) Screens.TooltipScreen.Open(tpl);
+                    var s = slot();
+                    if (AbilityTargeting.IsKineticBlastContainer(s))
+                    {
+                        var conversions = AbilityTargeting.ConversionSlots(s);
+                        if (AbilityTargeting.IsSingleTargetedBlast(s, conversions)) s = conversions[0];
+                    }
+                    AbilityTargeting.OpenSlotTooltip(s);
                 },
             };
         }
@@ -110,15 +116,19 @@ namespace WrathAccess.UI
             return null;
         }
 
-        // Is this slot's ability the unit's CURRENT default attack? The slot's own IsAutoUse property
-        // is ELIGIBILITY, not state — it reads true for every at-will ability whether or not it's the
-        // pick (live-probed: true with Brain.AutoUseAbility null), it feeds the sighted UI's "can
-        // auto-use" affordance. The state is the brain's: Brain.IsAutoUseAbility(the slot's ability).
         private static bool IsDefaultAttack(MechanicActionBarSlot s)
         {
-            var ability = s != null ? Exploration.AbilityTargeting.AbilityOf(s) : null;
-            var unit = s?.Unit;
-            return ability != null && unit != null && (unit.Brain?.IsAutoUseAbility(ability) ?? false);
+            return IsAutoUseSelected(s) || (s?.Unit?.Brain?.AutoUseAbility != null
+                && AbilityTargeting.IsKineticBlastContainer(s)
+                && AbilityTargeting.ConversionSlots(s).Exists(IsAutoUseSelected));
+        }
+
+        // IsAutoUse reports eligibility as well as selection. The brain holds the actual choice.
+        private static bool IsAutoUseSelected(MechanicActionBarSlot s)
+        {
+            var ability = s is MechanicActionBarSlotSpontaneusConvertedSpell converted
+                ? converted.Spell : AbilityTargeting.AbilityOf(s);
+            return ability != null && (s?.Unit?.Brain?.IsAutoUseAbility(ability) ?? false);
         }
 
         // Backspace = the slot's MENU: everything the sighted slot offers beyond its main click, in one
@@ -130,41 +140,64 @@ namespace WrathAccess.UI
         {
             var s = vm?.MechanicActionBarSlot;
             if (s == null) return;
-            var subs = Exploration.AbilityTargeting.ConversionSlots(s);
-            var labels = new List<string>();
-            foreach (var sub in subs) labels.Add(sub.GetTitle());
-            // IsAutoUse = "is, or could be, the default attack" (the sighted corner affordance).
-            bool autoUse = false;
-            try { autoUse = s.IsAutoUse; } catch { }
-            if (autoUse)
-                labels.Add(Loc.T(IsDefaultAttack(s) ? "actionbar.clear_default_attack" : "actionbar.set_default_attack"));
+            var subs = AbilityTargeting.ConversionSlots(s);
             var unit = bar.SelectedUnit.Value;
-            int hotbarOption = -1;
+            bool SourceStillSelected() => bar.SelectedUnit.Value == unit && ReferenceEquals(vm.MechanicActionBarSlot, s);
+            var options = new List<(string Label, Action Select, Action Tooltip)>();
+            if (!AbilityTargeting.IsSingleTargetedBlast(s, subs))
+            {
+                foreach (var sub in subs)
+                    options.Add((sub.GetTitle(), () => AbilityTargeting.PickConversion(sub),
+                        () => AbilityTargeting.OpenSlotTooltip(sub)));
+            }
+
+            var autoUseSlots = AbilityTargeting.IsKineticBlastContainer(s)
+                ? subs.FindAll(CanAutoUse) : new List<MechanicActionBarSlot>();
+            if (autoUseSlots.Count == 0 && CanAutoUse(s)) autoUseSlots.Add(s);
+
+            void ToggleSelectedSlot(MechanicActionBarSlot target)
+            {
+                if (SourceStillSelected()) ToggleAutoUse(target);
+                else Tts.Speak(Loc.T("actionbar.auto_use_refused"), interrupt: true);
+            }
+            void ExplainDefaultAttack() => Tts.Speak(Loc.T("actionbar.default_attack_help"), interrupt: true);
+
+            var current = autoUseSlots.Find(IsAutoUseSelected);
+            if (current != null)
+            {
+                options.Add((Loc.T("actionbar.clear_default_attack"), () => ToggleSelectedSlot(current), ExplainDefaultAttack));
+                autoUseSlots.Remove(current);
+            }
+            if (autoUseSlots.Count > 0)
+            {
+                var label = Loc.T("actionbar.set_default_attack");
+                options.Add((label, () =>
+                {
+                    if (autoUseSlots.Count == 1)
+                        ToggleSelectedSlot(autoUseSlots[0]);
+                    else
+                        Screens.ChoiceSubmenuScreen.Open(label, autoUseSlots.ConvertAll(x => x.GetTitle()), -1,
+                            i => ToggleSelectedSlot(autoUseSlots[i]), i => AbilityTargeting.OpenSlotTooltip(autoUseSlots[i]),
+                            parent: Screens.ScreenManager.Current?.ParentScreen);
+                }, ExplainDefaultAttack));
+            }
             if (unit != null && bar.Slots.Count > 0 && !vm.IsRuntimeOnly.Value)
             {
-                hotbarOption = labels.Count;
-                labels.Add(Loc.T("actionbar.add_to_hotbar"));
-            }
-            if (labels.Count == 0) { Tts.Speak(Loc.T("actionbar.no_options"), interrupt: true); return; }
-            Screens.ChoiceSubmenuScreen.Open(s.GetTitle(), labels, -1, i => // -1: actions, none "selected"
-            {
-                if (i < subs.Count) Exploration.AbilityTargeting.PickConversion(subs[i]);
-                else if (i == hotbarOption)
+                options.Add((Loc.T("actionbar.add_to_hotbar"), () =>
                 {
-                    if (bar.SelectedUnit.Value == unit && ReferenceEquals(vm.MechanicActionBarSlot, s))
-                        OpenHotbarMenu(bar, vm);
-                    else
-                        Tts.Speak(Loc.T("actionbar.cant_assign_slot"), interrupt: true);
-                }
-                else ToggleAutoUse(vm);
-            },
-            // Space on a flyout entry = its game tooltip (the sighted flyout hovers them); the
-            // default-attack entry explains itself.
-            i =>
-            {
-                if (i < subs.Count) Exploration.AbilityTargeting.OpenSlotTooltip(subs[i]);
-                else if (i != hotbarOption) Tts.Speak(Loc.T("actionbar.default_attack_help"), interrupt: true);
-            });
+                    if (SourceStillSelected()) OpenHotbarMenu(bar, vm);
+                    else Tts.Speak(Loc.T("actionbar.cant_assign_slot"), interrupt: true);
+                }, null));
+            }
+            if (options.Count == 0) { Tts.Speak(Loc.T("actionbar.no_options"), interrupt: true); return; }
+            Screens.ChoiceSubmenuScreen.Open(s.GetTitle(), options.ConvertAll(o => o.Label), -1,
+                i => options[i].Select(), i => options[i].Tooltip?.Invoke());
+        }
+
+        private static bool CanAutoUse(MechanicActionBarSlot slot)
+        {
+            try { return slot.IsAutoUse; }
+            catch { return false; }
         }
 
         private static void OpenHotbarMenu(ActionBarVM bar, ActionBarSlotVM source)
@@ -206,13 +239,11 @@ namespace WrathAccess.UI
         // attack. The slot subclasses gate on IsSuitableForAutoUse and silently no-op otherwise —
         // detect via the BRAIN state and speak the result either way (a dead entry would read as
         // broken).
-        private static void ToggleAutoUse(ActionBarSlotVM vm)
+        private static void ToggleAutoUse(MechanicActionBarSlot s)
         {
-            var s = vm?.MechanicActionBarSlot;
-            if (s == null) return;
-            bool was = IsDefaultAttack(s);
-            vm.OnSupportClick();
-            bool now = IsDefaultAttack(s);
+            bool was = IsAutoUseSelected(s);
+            s.OnAutoUseToggle();
+            bool now = IsAutoUseSelected(s);
             if (now == was)
             {
                 Tts.Speak(Loc.T("actionbar.auto_use_refused"), interrupt: true);
