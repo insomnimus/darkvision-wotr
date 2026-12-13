@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using WrathAccess.Input;
 using WrathAccess.UI.Graph;
+using KeyCode = UnityEngine.KeyCode;
 
 namespace WrathAccess.UI
 {
@@ -590,12 +591,12 @@ namespace WrathAccess.UI
                 return;
             }
 
-            if (UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftControl) || UnityEngine.Input.GetKey(UnityEngine.KeyCode.RightControl)
-                || UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftAlt) || UnityEngine.Input.GetKey(UnityEngine.KeyCode.RightAlt))
-                return;
+            bool shortcutModifier = UnityEngine.Input.GetKey(KeyCode.LeftControl) || UnityEngine.Input.GetKey(KeyCode.RightControl)
+                || UnityEngine.Input.GetKey(KeyCode.LeftAlt) || UnityEngine.Input.GetKey(KeyCode.RightAlt);
+            if (shortcutModifier && !(_actionBarSearch && UnityEngine.Input.GetKey(KeyCode.RightAlt))) return;
 
-            bool shift = UnityEngine.Input.GetKey(UnityEngine.KeyCode.LeftShift) || UnityEngine.Input.GetKey(UnityEngine.KeyCode.RightShift);
-            if (_search.IsSearchActive && !shift)
+            bool shift = UnityEngine.Input.GetKey(KeyCode.LeftShift) || UnityEngine.Input.GetKey(KeyCode.RightShift);
+            if (_search.IsSearchActive && !shift && !shortcutModifier)
             {
                 if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.Escape)) { ClearSearch(announce: true); return; }
                 if (_search.ResultCount > 0 && TickResultArrows()) return;
@@ -610,10 +611,13 @@ namespace WrathAccess.UI
 
             foreach (var ch in typed)
             {
-                if (char.IsLetter(ch) || (Screen.AllowsNumericTypeahead && char.IsDigit(ch))) TypeChar(ch);
+                if (IsSearchCharacter(ch)) TypeChar(ch);
                 else if (ch == ' ' && _search.HasBuffer) TypeChar(ch);
             }
         }
+
+        private bool IsSearchCharacter(char ch) =>
+            char.IsLetter(ch) || (Screen.AllowsNumericTypeahead && char.IsDigit(ch));
 
         private bool TickResultArrows()
         {
@@ -640,10 +644,24 @@ namespace WrathAccess.UI
 
         internal override bool ReservesBinding(InputBinding binding)
         {
-            return _actionBarSearch && FocusMode.Active && _searchFocusId.Equals(_graph?.CurrentNode?.Id)
-                && binding is KeyboardBinding kb && !kb.Ctrl && !kb.Alt
-                && ((kb.Key >= UnityEngine.KeyCode.A && kb.Key <= UnityEngine.KeyCode.Z)
-                    || kb.Key == UnityEngine.KeyCode.Space);
+            if (!_actionBarSearch || !FocusMode.Active || !_searchFocusId.Equals(_graph?.CurrentNode?.Id)
+                || !(binding is KeyboardBinding kb) || !kb.Held())
+                return false;
+
+            // Right Alt can be AltGr, which Windows may report as Ctrl+Alt.
+            if ((kb.Ctrl || kb.Alt) && !UnityEngine.Input.GetKey(KeyCode.RightAlt)) return false;
+
+            // Unity reports one translated string per frame. Give that text priority over
+            // character-key shortcuts, including punctuation positions such as Quote on Turkish Q.
+            // Navigation and function keys still dispatch even in a frame with typed text.
+            var key = kb.Key;
+            bool characterKey = (key >= KeyCode.Space && key < KeyCode.Delete)
+                || (key >= KeyCode.Keypad0 && key <= KeyCode.KeypadEquals && key != KeyCode.KeypadEnter);
+            if (!characterKey) return false;
+
+            foreach (char ch in UnityEngine.Input.inputString)
+                if (IsSearchCharacter(ch) || ch == ' ') return true;
+            return false;
         }
 
         private bool FiredFromSearchKey(InputAction action, bool includeDigits = false, bool includeNavigation = true)
@@ -651,7 +669,7 @@ namespace WrathAccess.UI
             foreach (var b in action.Bindings)
             {
                 if (!(b is KeyboardBinding kb) || kb.Ctrl || kb.Alt || ReservesBinding(kb) || !kb.Held()) continue;
-                if (kb.Key >= UnityEngine.KeyCode.A && kb.Key <= UnityEngine.KeyCode.Z) return true;
+                if (!_actionBarSearch && kb.Key >= KeyCode.A && kb.Key <= KeyCode.Z) return true;
                 if (includeDigits && !kb.Shift
                     && ((kb.Key >= UnityEngine.KeyCode.Alpha0 && kb.Key <= UnityEngine.KeyCode.Alpha9)
                         || (kb.Key >= UnityEngine.KeyCode.Keypad0 && kb.Key <= UnityEngine.KeyCode.Keypad9))) return true;
