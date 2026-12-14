@@ -45,7 +45,7 @@ namespace WrathAccess.Exploration
         private static int _subIndex;
         private static int _itemIndex;   // index into the current (sub)category's list
         private static bool _entered;    // first scanner key announces the current spot without moving
-        private static bool _itemResetPending; // recenter leaves item one for the next item key
+        private static bool _recenterResetPending; // start fresh on the next item or review key
         private static bool _debugAll;   // debug (F11): list everything, ignoring the visibility filter
 
         private static int CatCount => ScanTaxonomy.Categories.Count + 1; // +1 for Everything
@@ -116,12 +116,14 @@ namespace WrathAccess.Exploration
         public static void RecenterOnCharacter()
         {
             if (!Active) return;
-            // Use the character's exact position as the sort origin even in tiled movement mode.
-            Overlays.Cursor.Area.Recenter(snapToCell: false);
+            // Use the selected hero's exact position as the sort origin even in tiled movement mode.
+            var hero = Game.Instance?.SelectionCharacter?.FirstSelectedUnit;
+            Overlays.Cursor.Area.Recenter(hero != null ? Geo.Live(hero) : Reference);
             _selectionOverride = null;
             Rebuild();
             _itemIndex = 0;
-            _itemResetPending = true;
+            _recenterResetPending = true;
+            _hasCycleFrom = false;
         }
 
         /// <summary>Describe target (X) / describe room (Shift+X): speak the mod-authored description
@@ -219,7 +221,7 @@ namespace WrathAccess.Exploration
             }
             // Position from the CURRENT review target: one of this ring → advance (wrapping); anything
             // else → start at the member.
-            var currentUnit = Selected?.TargetUnit;
+            var currentUnit = _recenterResetPending ? null : Selected?.TargetUnit;
             int pos = currentUnit != null ? ring.IndexOf(currentUnit) : -1;
             var unit = ring[pos >= 0 ? (pos + 1) % ring.Count : 0];
 
@@ -505,9 +507,9 @@ namespace WrathAccess.Exploration
                 return;
             }
             _itemIndex = Mathf.Clamp(_itemIndex, 0, list.Count - 1);
-            if (_entered && !_itemResetPending)
+            if (_entered && !_recenterResetPending)
                 _itemIndex = ((_itemIndex + dir) % list.Count + list.Count) % list.Count;
-            _itemResetPending = false;
+            _recenterResetPending = false;
             _entered = true;
             PlayReviewPing(Selected);
             AnnounceItem(list);
@@ -602,8 +604,7 @@ namespace WrathAccess.Exploration
         private static Vector3 _lastCycleFrom;
         private static bool _hasCycleFrom;
 
-        // The cycle's continue-from target: the cached selection, unless reset-on-move is enabled and
-        // the reference point has drifted since the cycle STARTED — then null (enter at the nearest).
+        // Continue from the cached selection unless reset-on-move detected drift since this cycle started.
         // The baseline moves only on reset, never per press: re-anchoring it every press let it creep
         // along with the gliding cursor, so cycling WHILE moving never accumulated enough drift to fire.
         private static ScanItem CycleContinueFrom(Vector3 refPos)
@@ -613,6 +614,13 @@ namespace WrathAccess.Exploration
                 && (refPos - _lastCycleFrom).sqrMagnitude > ReviewResetDistance * ReviewResetDistance;
             if (!_hasCycleFrom || drifted) { _lastCycleFrom = refPos; _hasCycleFrom = true; }
             return ReviewResetOnMove && drifted ? null : prev;
+        }
+
+        private static int ReviewCycleIndex(int current, int dir, int count)
+        {
+            if (_recenterResetPending) return 0;
+            if (current < 0) return dir > 0 ? 0 : count - 1;
+            return (current + dir + count) % count;
         }
 
         private static void DoCycleRoomExits(int dir)
@@ -671,12 +679,10 @@ namespace WrathAccess.Exploration
                         || (prev is RoomExitItem && candidates[i] is RoomExitItem
                             && (candidates[i].Position - prev.Position).sqrMagnitude < 0.05f)) { idx = i; break; }
                 }
-            idx = idx < 0
-                ? (dir >= 0 ? 0 : candidates.Count - 1)
-                : ((idx + dir) % candidates.Count + candidates.Count) % candidates.Count;
+            idx = ReviewCycleIndex(idx, dir, candidates.Count);
             var target = candidates[idx];
 
-            _itemResetPending = false;
+            _recenterResetPending = false;
             if (target is RoomExitItem) _selectionOverride = target;
             else { _selectionOverride = null; SyncSelectionTo(target); }
             PlayReviewPing(target);
@@ -741,10 +747,7 @@ namespace WrathAccess.Exploration
             // Continue from the current target when it's in this group; otherwise enter at the nearest
             // (or, cycling backward into a fresh group, the farthest). Distances are live, so the order
             // self-heals as things move.
-            int idx = prev != null ? candidates.IndexOf(prev) : -1;
-            idx = idx < 0
-                ? (dir >= 0 ? 0 : candidates.Count - 1)
-                : ((idx + dir) % candidates.Count + candidates.Count) % candidates.Count;
+            int idx = ReviewCycleIndex(candidates.IndexOf(prev), dir, candidates.Count);
             var target = candidates[idx];
 
             SyncSelectionTo(target);
@@ -767,7 +770,7 @@ namespace WrathAccess.Exploration
         // in context — landing on the most specific subcategory that contains it, else the category's All.
         private static void SyncSelectionTo(ScanItem item)
         {
-            _itemResetPending = false;
+            _recenterResetPending = false;
             var cats = ScanTaxonomy.Categories;
             for (int c = 0; c < cats.Count; c++)
             {
@@ -791,7 +794,7 @@ namespace WrathAccess.Exploration
         // Announce the current (sub)category: its label + count, and the first item if any.
         private static void AnnounceList(string label)
         {
-            _itemResetPending = false;
+            _recenterResetPending = false;
             var list = CurrentList;
             int count = list != null ? list.Count : 0;
             var msg = count == 1

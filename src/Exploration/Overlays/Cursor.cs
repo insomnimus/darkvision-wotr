@@ -175,13 +175,13 @@ namespace WrathAccess.Exploration.Overlays
 
         // ---- verbs ----
 
-        /// <summary>Back to the reference, optionally snapped to its cell, then describe it.</summary>
-        public void Recenter(bool snapToCell = true)
+        /// <summary>Back to the reference (snapped by the movement mode) or an exact point, then describe it.</summary>
+        public void Recenter(Vector3? exactPosition = null)
         {
             EnsureModes();
             var m = PrimaryMode;
             if (m != null) m.Recenter(this);
-            if (m == null || !snapToCell) Position = Reference;
+            if (m == null || exactPosition.HasValue) Position = exactPosition ?? Reference;
             Announce(PrimaryContext, ReadoutTrigger.Demand);
         }
 
