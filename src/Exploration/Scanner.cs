@@ -118,6 +118,35 @@ namespace WrathAccess.Exploration
         public static void DescribeTarget() { if (Active) Speak(EnvDescriptions.DescribeItem(Reviewed)); }
         public static void DescribeRoom() { if (Active) Speak(EnvDescriptions.DescribeRoom(ScanFrom)); }
         public static void AnnounceParty() { if (Active) SpeakParty(); }
+
+        public static void AnnounceDistance(bool fromCharacter)
+        {
+            if (!Active) return;
+            var target = Selected;
+            if (target == null) { Speak(Loc.T("scan.no_item")); return; }
+
+            Vector3 origin;
+            if (fromCharacter)
+            {
+                var character = Game.Instance?.SelectionCharacter?.FirstSelectedUnit;
+                if (character == null) { Speak(Loc.T("scan.no_selected_character")); return; }
+                origin = Geo.Live(character);
+            }
+            else
+            {
+                var cursor = Cursor.Position;
+                if (!cursor.HasValue) { Speak(Loc.T("scan.no_cursor")); return; }
+                origin = cursor.Value;
+            }
+
+            var nearest = target.Bounds.NearestPoint(origin);
+            Speak(Loc.T("scan.distance_and_bearing", new
+            {
+                distance = Geo.FeetStr(Geo.Distance(origin, nearest)),
+                bearing = Geo.Bearing(origin, nearest),
+            }));
+        }
+
         // While aiming an ability, the act-on-target inputs commit the cast instead of their normal job:
         // I → cast on the selected scanner item, Enter → cast at the cursor, Backspace → cancel aim.
         public static void InteractSelected()

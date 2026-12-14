@@ -225,6 +225,8 @@
   "scan.no_cursor": "No cursor set",
   "scan.not_walkable": "Can't move there, not walkable",
   "scan.no_character": "No character to move",
+  "scan.no_selected_character": "No character selected",
+  "scan.distance_and_bearing": "{distance} {bearing}",
   "scan.cursor_unreachable": "Can't reach the cursor, no path",
   "scan.no_path_cursor": "No path to cursor",
   "scan.moving": "Moving to cursor",

@@ -790,10 +790,17 @@ namespace WrathAccess
                       localMap: WrathAccess.Exploration.LocalMapCursor.Announce,
                       worldMap: WrathAccess.Exploration.GlobalMapRoute.AnnounceDistance))
                 .AddBinding(KeyCode.K).Grouped("scanner");
-            InputManager.Register("scan.announceParty", "Announce party or route directions", InputCategory.Exploration,
-                Route(inArea: WrathAccess.Exploration.Scanner.AnnounceParty,
+            InputManager.Register("scan.distanceFromCursor", "Announce distance to scanner target from cursor", InputCategory.Exploration,
+                () => WrathAccess.Exploration.Scanner.AnnounceDistance(fromCharacter: false))
+                .AddBinding(KeyCode.K, ctrl: true).Grouped("scanner");
+            // Keep the shared Shift+K binding ID so existing world-map route direction rebinds still apply.
+            InputManager.Register("scan.announceParty", "Announce distance to scanner target from selected character or route directions", InputCategory.Exploration,
+                Route(inArea: () => WrathAccess.Exploration.Scanner.AnnounceDistance(fromCharacter: true),
                       worldMap: WrathAccess.Exploration.GlobalMapRoute.AnnounceDirections))
                 .AddBinding(KeyCode.K, shift: true).Grouped("scanner");
+            InputManager.Register("scan.announceAreaParty", "Announce party", InputCategory.Exploration,
+                WrathAccess.Exploration.Scanner.AnnounceParty)
+                .AddBinding(KeyCode.K, ctrl: true, shift: true).Grouped("scanner");
             InputManager.Register("scan.interact", "Interact with item", InputCategory.Exploration,
                 Route(inArea: WrathAccess.Exploration.Scanner.InteractSelected,
                       worldMap: WrathAccess.Exploration.GlobalMapScanner.Interact,
