@@ -961,7 +961,7 @@ namespace WrathAccess
             // C is "cursor back to the party" in every context: the in-area overlay cursor, and each
             // map screen's own cursor (Route by screen — one binding, one mental model).
             InputManager.Register("overlay.recenter", "Overlay: recenter on player", InputCategory.Exploration,
-                Route(inArea: OverlayManager.Recenter,
+                Route(inArea: WrathAccess.Exploration.Scanner.RecenterOnCharacter,
                       localMap: WrathAccess.Exploration.LocalMapCursor.Recenter,
                       worldMap: WrathAccess.Exploration.GlobalMapCursor.Recenter,
                       tactical: OverlayManager.Recenter)).AddBinding(KeyCode.C).Grouped("overlays");

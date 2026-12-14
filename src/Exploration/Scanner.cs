@@ -45,6 +45,7 @@ namespace WrathAccess.Exploration
         private static int _subIndex;
         private static int _itemIndex;   // index into the current (sub)category's list
         private static bool _entered;    // first scanner key announces the current spot without moving
+        private static bool _itemResetPending; // recenter leaves item one for the next item key
         private static bool _debugAll;   // debug (F11): list everything, ignoring the visibility filter
 
         private static int CatCount => ScanTaxonomy.Categories.Count + 1; // +1 for Everything
@@ -111,6 +112,17 @@ namespace WrathAccess.Exploration
         public static void CursorToSelected() { if (Active) CommitCursor(); }
         public static void AnnounceCursor() { if (Active) SpeakCursor(); }
         public static void AnnounceWhereAmI() { if (Active) SpeakWhereAmI(); }
+
+        public static void RecenterOnCharacter()
+        {
+            if (!Active) return;
+            // Use the character's exact position as the sort origin even in tiled movement mode.
+            Overlays.Cursor.Area.Recenter(snapToCell: false);
+            _selectionOverride = null;
+            Rebuild();
+            _itemIndex = 0;
+            _itemResetPending = true;
+        }
 
         /// <summary>Describe target (X) / describe room (Shift+X): speak the mod-authored description
         /// of the focused scanner object (its asset description) or of the room the cursor is standing
@@ -493,7 +505,9 @@ namespace WrathAccess.Exploration
                 return;
             }
             _itemIndex = Mathf.Clamp(_itemIndex, 0, list.Count - 1);
-            if (_entered) _itemIndex = ((_itemIndex + dir) % list.Count + list.Count) % list.Count;
+            if (_entered && !_itemResetPending)
+                _itemIndex = ((_itemIndex + dir) % list.Count + list.Count) % list.Count;
+            _itemResetPending = false;
             _entered = true;
             PlayReviewPing(Selected);
             AnnounceItem(list);
@@ -662,6 +676,7 @@ namespace WrathAccess.Exploration
                 : ((idx + dir) % candidates.Count + candidates.Count) % candidates.Count;
             var target = candidates[idx];
 
+            _itemResetPending = false;
             if (target is RoomExitItem) _selectionOverride = target;
             else { _selectionOverride = null; SyncSelectionTo(target); }
             PlayReviewPing(target);
@@ -752,6 +767,7 @@ namespace WrathAccess.Exploration
         // in context — landing on the most specific subcategory that contains it, else the category's All.
         private static void SyncSelectionTo(ScanItem item)
         {
+            _itemResetPending = false;
             var cats = ScanTaxonomy.Categories;
             for (int c = 0; c < cats.Count; c++)
             {
@@ -775,6 +791,7 @@ namespace WrathAccess.Exploration
         // Announce the current (sub)category: its label + count, and the first item if any.
         private static void AnnounceList(string label)
         {
+            _itemResetPending = false;
             var list = CurrentList;
             int count = list != null ? list.Count : 0;
             var msg = count == 1

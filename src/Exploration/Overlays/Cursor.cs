@@ -175,12 +175,13 @@ namespace WrathAccess.Exploration.Overlays
 
         // ---- verbs ----
 
-        /// <summary>Back to the reference (a stepping mode snaps to its cell), then describe it.</summary>
-        public void Recenter()
+        /// <summary>Back to the reference, optionally snapped to its cell, then describe it.</summary>
+        public void Recenter(bool snapToCell = true)
         {
             EnsureModes();
             var m = PrimaryMode;
-            if (m != null) m.Recenter(this); else Position = Reference;
+            if (m != null) m.Recenter(this);
+            if (m == null || !snapToCell) Position = Reference;
             Announce(PrimaryContext, ReadoutTrigger.Demand);
         }
 
