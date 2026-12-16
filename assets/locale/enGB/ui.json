@@ -1147,6 +1147,7 @@
   "chargen.choose_spells": "Choose spells",
   "chargen.random_name": "Random name",
   "chargen.source": "Source: {value}",
+  "chargen.bloodline_power": "{bloodline}, {power}",
   "chargen.nothing_to_select": "Nothing to select here.",
   "chargen.points_remaining": "Points remaining: {value}",
   "chargen.racial_bonus": "Racial ability bonus",

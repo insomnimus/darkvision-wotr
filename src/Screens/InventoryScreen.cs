@@ -19,7 +19,7 @@ namespace WrathAccess.Screens
     /// (grip + weapon-set rows over the "Slot: item" list), the party-wide load/gold lines, and the
     /// shared stash — search, sort, filter row, then the Name/Type/Qty/Weight/Value table whose item
     /// rows carry the tooltip and inventory actions (Enter = the double-click quick action, Backspace =
-    /// the full context menu). Everything renders live; stash rows key by SLOT IDENTITY, so equipping /
+    /// the full context menu). Everything renders live; stash rows key by ITEM IDENTITY, so equipping /
     /// using / dropping lands focus on a genuinely different row and the differ reads it — the old
     /// signature/capture/restore machinery is deleted. Doll/stats keys carry the viewed unit, so
     /// switching characters re-keys them (switcher focus survives). Escape closes.
@@ -245,7 +245,7 @@ namespace WrathAccess.Screens
 
             EmitItemFilters(b, filter, group, k);
 
-            // The item table: rows key by SLOT identity (equip/use/drop lands on a different identity →
+            // The item table: rows key by ITEM identity (equip/use/drop lands on a different identity →
             // announced); each row carries Type/Qty/Weight/Value as parts and as header-labelled cells.
             var sheet = new GraphSheet(b, k + "stash:");
             sheet.Region(Loc.T("inv.stash"),

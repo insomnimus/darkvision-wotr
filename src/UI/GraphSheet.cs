@@ -165,13 +165,14 @@ namespace WrathAccess.UI
 
             // Identity keys when the row has a domain object: stable across reorders/removals (the
             // primary also carries the reference for tier-1 follow); positional only for static lines.
-            // FollowRowRefs=false keeps the hash-based STRUCTURAL key (focus still survives
+            // FollowRowRefs=false keeps the sheet-scoped structural key (focus still survives
             // re-sorts within this sheet via tier-2 matching) but drops the tier-1 reference — so
             // when the object MOVES TO ANOTHER SHEET (a sold-out stack's entity landing in the
             // vendor's cart), focus stays here on the nearest neighbour instead of chasing it
             // across tables (tester repro: selling a single item jumped focus to the selling panel).
-            string skey = _rowRef != null
-                ? _key + "row" + _rowRef.GetHashCode() + "c" + col
+            // Keep the row itself in the key so equality can distinguish items with equal hashes.
+            object skey = _rowRef != null
+                ? (object)(_key, _rowRef, col)
                 : _key + "r" + _row + "c" + col;
             var id = _rowRef != null && col == 0 && FollowRowRefs
                 ? ControlId.Referenced(_rowRef, skey) : ControlId.Structural(skey);

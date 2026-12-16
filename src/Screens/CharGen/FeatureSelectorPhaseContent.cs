@@ -2,7 +2,13 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Selection;
+using Kingmaker.Designers.Mechanics.Facts;
+using Kingmaker.UI.MVVM._VM.CharGen.Phases;
 using Kingmaker.UI.MVVM._VM.CharGen.Phases.FeatureSelector;
+using Kingmaker.UI.MVVM._VM.Tooltip.Templates;
+using Kingmaker.UnitLogic;
+using Kingmaker.Utility;
 using Kingmaker.UI.MVVM._VM.Other; // RecommendationType
 using Kingmaker.UnitLogic.Class.LevelUp; // FeatureSelectionViewState.SelectState
 using WrathAccess.UI;
@@ -153,27 +159,59 @@ namespace WrathAccess.Screens
             var rank = ScreenOrder();
             SortLevel(top, rank); // the SCREEN's order (VisibleCollection), comparer fallback
 
+            var power = PrimalistPower();
             b.BeginStop("features");
-            foreach (var it in top) EmitFeature(b, it, k + "f:", rank);
+            foreach (var it in top) EmitFeature(b, it, k + "f:", rank, power);
             // (the wizard shell's phase-name context announces "Background" / "Feat")
+        }
+
+        private static readonly System.Reflection.FieldInfo ControllerField =
+            AccessTools.Field(typeof(CharGenPhaseBaseVM), "m_LevelUpController");
+
+        // Primary and second bloodlines have separate picks. Only the retain option lists
+        // the conditional grants, so resolve it before rendering either radio button.
+        private (string name, string description) PrimalistPower()
+        {
+            if (!(Phase.FeatureSelectorStateVM?.SelectionState?.Selection is BlueprintFeatureSelection selection)
+                || !selection.name.StartsWith("Primalist", StringComparison.Ordinal)) return default;
+
+            var preview = (ControllerField?.GetValue(Phase) as LevelUpController)?.Preview;
+            if (preview == null) return default;
+            foreach (var option in selection.AllFeatures)
+            {
+                if (!option.name.StartsWith("PrimalistTakeBloodlinePower", StringComparison.Ordinal)
+                    && !option.name.StartsWith("PrimalistSecondBloodlineTakeBloodlinePower", StringComparison.Ordinal))
+                    continue;
+                foreach (var component in option.ComponentsArray)
+                {
+                    if (!(component is AddFeatureIfHasFact grant) || grant.Not || grant.CheckedFact == null
+                        || !preview.HasFact(grant.CheckedFact) || grant.Feature == null) continue;
+                    return (Loc.T("chargen.bloodline_power", new
+                    {
+                        bloodline = grant.CheckedFact.Name, power = grant.Feature.Name
+                    }), grant.Feature.Description);
+                }
+            }
+            return default;
         }
 
         // One feature as a radio item. When it's selected AND opens sub-choices, its children are
         // revealed beneath it under its name as context (the game's "select = reveal"); selecting a
         // sibling deselects this one, so its children simply vanish from the next render.
         private void EmitFeature(GraphBuilder b, CharGenFeatureSelectorItemVM vm, string prefix,
-            Dictionary<object, int> rank)
+            Dictionary<object, int> rank, (string name, string description) power = default)
         {
             Func<bool> canSelect = () => vm.SelectState == FeatureSelectionViewState.SelectState.CanSelect;
             Func<bool> isSelected = () => vm.IsSelected.Value;
             string key = prefix + vm.GetHashCode();
+            string Label() => power.name == null ? vm.FeatureName ?? "" : vm.FeatureName + ", " + power.name;
 
             b.AddItem(ControlId.Referenced(vm, key), new NodeVtable
             {
                 ControlType = ControlTypes.RadioButton,
                 Announcements = new List<NodeAnnouncement>
                 {
-                    GraphNodes.LabelPart(() => vm.FeatureName ?? ""),
+                    GraphNodes.LabelPart(Label),
                     GraphNodes.SelectedPart(isSelected),
                     // The game's recommendation marker (thumbs up/down beside the row), in the game's
                     // own glossary words; Neutral has no marker and says nothing.
@@ -182,8 +220,9 @@ namespace WrathAccess.Screens
                     new NodeAnnouncement(() => !canSelect() && !isSelected()
                         ? vm.NotAvailableLabel?.Value : null, live: true, kind: AnnouncementKinds.Value),
                     GraphNodes.DisabledPart(() => canSelect() || isSelected()),
+                    NodeAnnouncement.Static(power.description),
                 },
-                SearchText = () => vm.FeatureName ?? "",
+                SearchText = Label,
                 StateText = () => isSelected() ? Loc.T("state.selected") : null,
                 OnActivate = () =>
                 {
@@ -193,7 +232,8 @@ namespace WrathAccess.Screens
                 },
                 OnTooltip = () =>
                 {
-                    var tpl = vm.TooltipTemplate();
+                    var tpl = power.name == null ? vm.TooltipTemplate()
+                        : new TooltipTemplateSimple(Label(), power.description);
                     if (tpl != null) TooltipScreen.Open(tpl);
                 },
             });
