@@ -120,6 +120,7 @@
   "combat.too_far_to_cast": "Too far to cast this turn",
   "combat.cant_move_and_act": "Out of reach, and there is no time to both move and act this turn",
   "combat.full_round_too_far": "Out of range, and a full-round cast leaves no time to move this turn",
+  "combat.full_round_no_los": "In range, but line of sight is blocked. This full-round action leaves no time to reposition.",
   "touch.holding": "{name} is holding {spell}. Use it on a target to deliver, or cast another spell to discard it.",
   "touch.holding_status": "Holding {spell} — use it on a target to deliver",
   "touch.holding_blocked": "{name} is already holding {spell}. Deliver it to a target, or cast another spell to discard it.",

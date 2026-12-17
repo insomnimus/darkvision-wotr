@@ -297,7 +297,11 @@ namespace WrathAccess.Exploration
                     // A full-round cast can never share the turn with movement.
                     if (ability.RequireFullRoundAction)
                     {
-                        Tts.Speak(Loc.T("combat.full_round_too_far"), interrupt: true);
+                        // The command's range test also fails when only sight is blocked.
+                        bool blockedSight = los && UnitCommand.IsUnitCloseEnough(targetPos, caster.Position,
+                            caster.EyePosition, reach, needLOS: false, ignoreBlockerRadius: 0f);
+                        Tts.Speak(Loc.T(blockedSight ? "combat.full_round_no_los" : "combat.full_round_too_far"),
+                            interrupt: true);
                         return;
                     }
                     // No time for both the walk and the cast (surprise round, staggered, standard
