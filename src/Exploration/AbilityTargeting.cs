@@ -43,6 +43,11 @@ namespace WrathAccess.Exploration
             // flips; the slot's on/off watcher announces the result (incl. "targeting").
             if (slot is MechanicActionBarSlotActivableAbility)
             {
+                if (IsFuryPicker(slot))
+                {
+                    if (!OpenConvertMenu(slot)) Tts.Speak(Loc.T("actionbar.no_options"), interrupt: true);
+                    return;
+                }
                 vm.OnMainClick();
                 return;
             }
@@ -117,6 +122,7 @@ namespace WrathAccess.Exploration
         internal static bool IsImmediate(MechanicActionBarSlot slot)
         {
             if (slot == null) return false;
+            if (IsFuryPicker(slot)) return false;
             var ability = AbilityOf(slot);
             if (ability == null) return true;
             if (WantsConvertMenu(slot, ability)) return false;
@@ -159,6 +165,11 @@ namespace WrathAccess.Exploration
             return false;
         }
 
+        // The parent has ActivationDisable. Only its current natural weapon slots can toggle.
+        internal static bool IsFuryPicker(MechanicActionBarSlot slot) =>
+            slot is MechanicActionBarSlotActivableAbility act &&
+            act.ActivatableAbility?.Blueprint.GetComponent<Kingmaker.UnitLogic.ActivatableAbilities.ShiftersFury>() != null;
+
         // The game's flyout content, as a submenu: GetConvertedAbilityData → one mechanic slot per
         // variant/conversion. False when there's nothing to offer (callers fall through).
         private static bool OpenConvertMenu(MechanicActionBarSlot slot)
@@ -172,7 +183,8 @@ namespace WrathAccess.Exploration
             }
             var labels = new List<string>();
             foreach (var s in subs) labels.Add(s.GetTitle());
-            WrathAccess.Screens.ChoiceSubmenuScreen.Open(slot.GetTitle(), labels, -1, i => PickConversion(subs[i]),
+            int current = IsFuryPicker(slot) ? subs.FindIndex(s => s.IsActive()) : -1;
+            WrathAccess.Screens.ChoiceSubmenuScreen.Open(slot.GetTitle(), labels, current, i => PickConversion(subs[i]),
                 i => OpenSlotTooltip(subs[i]));
             return true;
         }
@@ -209,7 +221,10 @@ namespace WrathAccess.Exploration
                 if (!sub.IsPossibleActive()) { Tts.Speak(Loc.T("action.cant_use"), interrupt: true); return; }
                 var spell = ConvertedSpell(sub);
                 sub.OnClick();
-                if (spell != null && spell.TargetAnchor != AbilityTargetAnchor.Owner)
+                var state = UI.ActionBarNodes.ToggleStateKey(sub);
+                if (state != null)
+                    Tts.Speak(Loc.T("actionbar.toggled", new { name = sub.GetTitle(), state = Loc.T(state) }), interrupt: true);
+                else if (spell != null && spell.TargetAnchor != AbilityTargetAnchor.Owner)
                     Tts.Speak(Loc.T("target.begin", new { name = sub.GetTitle() }), interrupt: true);
                 else
                     Tts.Speak(Loc.T("actionbar.using", new { name = sub.GetTitle() }), interrupt: true);

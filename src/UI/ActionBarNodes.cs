@@ -34,7 +34,14 @@ namespace WrathAccess.UI
                     // focus announces itself. Null (silent) for non-toggle slots.
                     new NodeAnnouncement(() =>
                     {
-                        var key = ToggleStateKey(slot());
+                        var s = slot();
+                        if (AbilityTargeting.IsFuryPicker(s))
+                        {
+                            var weapon = AbilityTargeting.ConversionSlots(s).Find(w => w.IsActive());
+                            return weapon == null ? Loc.T("value.off")
+                                : Loc.T("actionbar.toggled", new { name = weapon.GetTitle(), state = Loc.T("value.on") });
+                        }
+                        var key = ToggleStateKey(s);
                         return key != null ? Loc.T(key) : null;
                     }, live: true, kind: AnnouncementKinds.Value),
                     // Resource count for non-toggles (uses / casts / charges) — read at focus time.
