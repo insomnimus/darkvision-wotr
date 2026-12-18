@@ -74,6 +74,8 @@
   "spellbook.add_to_bar": "Add to action bar",
   "spellbook.added_to_bar": "Added to action bar",
   "metamagic.apply": "Apply metamagic",
+  "metamagic.remove": "Remove metamagic spell from spellbook",
+  "metamagic.removed": "Removed {name} from the spellbook",
   "metamagic.write": "Write spell",
   "metamagic.result": "Result",
   "metamagic.too_high": "too high to cast",

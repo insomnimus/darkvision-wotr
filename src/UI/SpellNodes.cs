@@ -26,7 +26,8 @@ namespace WrathAccess.UI
     {
         /// <summary>One known spell: name with badges, its tooltip on Space, Enter = memorize (the game's
         /// double-click; no-op for spontaneous casters), Backspace = the game's right-click set (Cast when
-        /// castable now / Add to action bar / Apply metamagic when the book supports it).</summary>
+        /// castable now / Add to action bar / Apply metamagic / Remove metamagic spell).
+        /// Delete also removes the selected metamagic spell.</summary>
         public static NodeVtable KnownSpell(AbilityDataVM vm, UnitDescriptor unit)
         {
             Func<string> label = () =>
@@ -45,6 +46,7 @@ namespace WrathAccess.UI
                 SearchText = () => vm.DisplayName,
                 OnActivate = () => EventBus.RaiseEvent<ISpellbookHandler>(h => h.TryMemorize(vm)),
                 OnSecondary = () => OpenSpellMenu(vm, unit),
+                OnDelete = HasMetamagic(vm) ? () => RemoveMetamagicSpell(vm) : null,
                 OnTooltip = () => { if (vm.Tooltip != null) Screens.TooltipScreen.Open(vm.Tooltip); },
             };
         }
@@ -59,11 +61,25 @@ namespace WrathAccess.UI
             Add(CanCast(vm, unit), Loc.T("spellbook.cast"), () => Cast(vm, unit));
             Add(NotKingdomOrMap, Loc.T("spellbook.add_to_bar"), () => AddToActionBar(vm, unit));
             Add(Book()?.MetamagicAvailable.Value ?? false, Loc.T("metamagic.apply"), () => ApplyMetamagic(vm));
+            Add(HasMetamagic(vm), Loc.T("metamagic.remove"), () => RemoveMetamagicSpell(vm));
 
             if (labels.Count == 0) { Tts.Speak(Loc.T("menu.no_actions"), interrupt: true); return; }
             var actions = runs;
             Screens.ChoiceSubmenuScreen.Open(vm.DisplayName, labels, -1,
                 idx => { if (idx >= 0 && idx < actions.Count) actions[idx]?.Invoke(); });
+        }
+
+        // Match SpellbookVM.TryContext. Removal is independent of access to the builder.
+        private static bool HasMetamagic(AbilityDataVM vm)
+            => vm.SpellData?.MetamagicData?.NotEmpty == true;
+
+        private static void RemoveMetamagicSpell(AbilityDataVM vm)
+        {
+            // The menu can outlive its row. RemoveCustom targets the currently open book.
+            if (!HasMetamagic(vm) || Book()?.SpellbookKnownSpellsVM?.KnownSpells?.Contains(vm) != true) return;
+            var name = vm.DisplayName;
+            vm.Remove();
+            Tts.Speak(Loc.T("metamagic.removed", new { name }), interrupt: false);
         }
 
         private static SpellbookVM Book()

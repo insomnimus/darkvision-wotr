@@ -38,8 +38,9 @@ namespace WrathAccess.UI
         private Func<string> _rowName; // the current row's primary label (for vertical edge labels)
         private Func<string> _prevRowName;
         private object _rowRef;        // the current row's domain object (identity keys), or null
-        private Action _rowActivate;   // the primary's Enter/Backspace, inherited by the row's cells
+        private Action _rowActivate;   // the primary's actions, inherited by the row's cells
         private Action _rowSecondary;
+        private Action _rowDelete;
 
         /// <summary>Whether row primaries carry their domain object as a tier-1 focus reference (the
         /// default). Turn OFF for sheets whose objects can MIGRATE to another sheet (see EmitCell).</summary>
@@ -121,9 +122,10 @@ namespace WrathAccess.UI
                 ? primary.Announcements[0].Text : null;
 
             // The row IS its associated element: remember the primary's activations so every cell in
-            // the row answers Enter/Backspace like the element itself (inherited in EmitCell).
+            // the row answers Enter/Backspace/Delete like the element itself (inherited in EmitCell).
             _rowActivate = primary.OnActivate;
             _rowSecondary = primary.OnSecondary;
+            _rowDelete = primary.OnDelete;
 
             EmitCell(primary, 0);
         }
@@ -149,13 +151,14 @@ namespace WrathAccess.UI
 
         private void EmitCell(NodeVtable vt, int col)
         {
-            // A row is ONE logical thing spread across cells: Enter/Backspace on any cell trigger the
+            // A row is ONE logical thing spread across cells: Enter/Backspace/Delete on any cell trigger the
             // row's associated element (the column-0 primary) unless the cell defines its own — so
             // acting doesn't require walking back to column 0 first.
             if (col > 0)
             {
                 if (vt.OnActivate == null) vt.OnActivate = _rowActivate;
                 if (vt.OnSecondary == null) vt.OnSecondary = _rowSecondary;
+                if (vt.OnDelete == null) vt.OnDelete = _rowDelete;
             }
             vt.Column = col; // tabular position — the engine preserves it across row-vanish/type-ahead jumps
             // DATA rows join this sheet's landing group (the general row-vanish rule: land on a
