@@ -933,6 +933,8 @@ namespace WrathAccess
             // unfocused cursor owns the keys (the screen's Back action requires focus).
             InputManager.Register("worldmap.enemyArmyRadar", "Open Enemy Army Radar", InputCategory.WorldMap,
                 EnemyArmyRadarScreen.Open).AddBinding(KeyCode.E, ctrl: true);
+            InputManager.Register("worldmap.unexploredNodes", "List unexplored nodes", InputCategory.WorldMap,
+                UnexploredNodesScreen.Open).AddBinding(KeyCode.U, ctrl: true);
             InputManager.Register("worldmap.escape", "Open menu", InputCategory.WorldMap,
                 () => Kingmaker.PubSubSystem.EventBus.RaiseEvent(delegate (Kingmaker.PubSubSystem.IEscMenuHandler h) { h.HandleOpen(); }))
                 .AddBinding(KeyCode.Escape).Grouped("worldmap");

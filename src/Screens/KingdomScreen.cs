@@ -158,6 +158,7 @@ namespace WrathAccess.Screens
         {
             SyncCampaign();
             if (CampaignInteractive) _campaign.Update();
+            if (CampaignMapReady) UnexploredNodesScreen.PlaceCursorOnReturn();
 
             if (!Loading && _wasInBuilder != InBuilder)
             {

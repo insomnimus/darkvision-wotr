@@ -71,6 +71,7 @@ namespace WrathAccess.Screens
         {
             _map.Update();
             EnemyArmyRadarScreen.PlaceCursorOnReturn();
+            UnexploredNodesScreen.PlaceCursorOnReturn();
         }
 
         public override void Build(GraphBuilder b)
